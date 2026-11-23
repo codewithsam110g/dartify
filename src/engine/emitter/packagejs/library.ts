@@ -1,6 +1,13 @@
-import { dirname, relative, basename } from "path";
+import { dirname, relative, basename, sep } from "path";
 import { DART_RESERVED_WORDS } from "@engine/semantic/keywords";
-import { pascalWords, stableHash } from "./text";
+import {
+  IMPORT_CLOSE,
+  IMPORT_OPEN,
+  IMPORT_SEP,
+  SUPPORT_CLOSE,
+  SUPPORT_OPEN,
+} from "./markers";
+import { dartString, pascalWords, stableHash } from "./text";
 
 /**
  * Per-library import planning and backend-minted support declarations.
@@ -13,13 +20,11 @@ import { pascalWords, stableHash } from "./text";
  * it; otherwise every use of that library is qualified through an allocated
  * prefix. Support names are allocated over the full set of requested support
  * keys, never by first claimant.
+ *
+ * The placeholders are private-use code points (`markers.ts`). Input text can
+ * hold any code point, so every sink that copies it into emitted text escapes
+ * those first; a token in the body is therefore always one this plan issued.
  */
-
-const IMPORT_OPEN = "\uE000";
-const IMPORT_SEP = "\uE001";
-const IMPORT_CLOSE = "\uE002";
-const SUPPORT_OPEN = "\uE003";
-const SUPPORT_CLOSE = "\uE004";
 
 /** Unqualified names the generated code relies on from dart:core/package:js. */
 const CORE_NAMES = new Set([
@@ -215,13 +220,13 @@ export class LibraryPlan {
     for (const { uri, index } of ordered) {
       const names = shown.get(index);
       if (names) {
-        imports.push(`import '${uri}' show ${[...names].sort().join(", ")};`);
+        imports.push(`import ${dartString(uri, "'")} show ${[...names].sort().join(", ")};`);
       }
       const prefix = prefixes.get(index);
       if (prefix) {
         // An explicit dart:core import suppresses the implicit one.
         if (uri === "dart:core") imports.push("import 'dart:core';");
-        imports.push(`import '${uri}' as ${prefix};`);
+        imports.push(`import ${dartString(uri, "'")} as ${prefix};`);
       }
     }
     return { imports, body: text };
@@ -301,15 +306,50 @@ function importRank(uri: string): number {
 function prefixBase(uri: string): string {
   const stem = uri.startsWith("dart:")
     ? uri.slice("dart:".length)
-    : basename(uri).replace(/\.dart$/, "");
+    : decodeSegment(basename(uri)).replace(/\.dart$/, "");
   const words = stem.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "");
   const safe = words || "lib";
   return /^[0-9]/.test(safe) ? `lib_${safe}` : safe;
 }
 
+function decodeSegment(segment: string): string {
+  try {
+    return decodeURIComponent(segment);
+  } catch {
+    return segment;
+  }
+}
+
+/**
+ * Characters a URI path segment may carry as they are (RFC 3986 `pchar`
+ * without `:`, which in the first segment of a relative reference reads as a
+ * scheme). Everything else, every byte of a non-ASCII character included, is
+ * percent-encoded: `#` and `?` would end the path, `%` would start an
+ * escape, and Dart resolves `a:b.dart` and `a\b.dart` as something else.
+ */
+const URI_SEGMENT_SAFE = /[A-Za-z0-9\-._~!$&'()*+,;=@]/;
+
+function encodeSegment(segment: string): string {
+  let encoded = "";
+  for (const char of segment) {
+    if (URI_SEGMENT_SAFE.test(char)) encoded += char;
+    else {
+      for (const byte of Buffer.from(char, "utf8")) {
+        encoded += `%${byte.toString(16).toUpperCase().padStart(2, "0")}`;
+      }
+    }
+  }
+  return encoded;
+}
+
+/**
+ * The URI one generated library imports or exports another by: the relative
+ * path between the two files the emitter writes, percent-encoded per segment.
+ * It is a URI, not yet a Dart string: directives write it through `dartString`.
+ */
 export function siblingUri(fromOutput: string, toOutput: string): string {
-  const path = relative(dirname(fromOutput), toOutput).split("\\").join("/");
-  return path.startsWith(".") ? path : path;
+  const path = relative(dirname(fromOutput), toOutput).split(sep).join("/");
+  return path.split("/").map(encodeSegment).join("/");
 }
 
 /** Derived readable base for a support typedef from arbitrary text. */

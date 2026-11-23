@@ -3,11 +3,12 @@ import { IRHostTypeIdentity, IRType, TypeKind } from "@ir/type";
 import { IRTypeAlias } from "@ir/typealias";
 import { BROWSER_TYPES } from "./browserTypes";
 import { LibraryPlan, isSupportToken, supportBase } from "./library";
+import { IMPORT_CLOSE, IMPORT_OPEN, IMPORT_SEP, SUPPORT_CLOSE, SUPPORT_OPEN } from "./markers";
 import { ProgramIndex, TypeTarget } from "./program";
 import type { RoutePlan } from "./routes";
 import { jsDateExtensionName, renderJSDate } from "./support";
 import { typedefCycle } from "./typedefs";
-import { codeSpan, dartString } from "./text";
+import { blockComment, codeSpan, commentLines, dartString } from "./text";
 
 /**
  * Everything type emission needs, passed explicitly. `scope` maps lexical
@@ -134,7 +135,7 @@ export function emitTypeParams(
       !bound.admitsNull && parameter.constraint.reference?.resolvedFQN !== undefined;
     if (!classLike) {
       const original = parameter.constraint.originalText ?? bound.text;
-      return `${name} /* extends ${original.replace(/\*\//g, "* /")} */`;
+      return `${name} ${blockComment(`extends ${original}`)}`;
     }
     return `${name} extends ${bound.text}`;
   });
@@ -166,9 +167,6 @@ function nullable(base: Emitted, isNullable: boolean): Emitted {
 function plain(text: string): Emitted {
   return { text, admitsNull: false };
 }
-
-/** Start character of a support-typedef token (see `LibraryPlan`). */
-const SUPPORT_MARK = "\uE003";
 
 const DYNAMIC: Emitted = { text: "dynamic", admitsNull: true };
 
@@ -334,7 +332,7 @@ function unionShape(type: IRType, context: EmitContext): UnionShape {
   // Members that are themselves support typedefs are described by their
   // TypeScript spelling; their Dart names are not allocated yet.
   const described = unique.map((text) => {
-    if (!text.includes(SUPPORT_MARK)) return plainText(text);
+    if (!text.includes(SUPPORT_OPEN)) return plainText(text);
     const member = concrete.find((_, index) => stripNullable(emitted[index].text) === text);
     return member?.originalText ?? member?.name ?? plainText(text);
   });
@@ -362,7 +360,7 @@ function union(type: IRType, context: EmitContext): Emitted {
     base: unionBase(shape.members),
     dynamicLike: true,
     render: (name) => [
-      `/// A JavaScript union of ${codeSpan(shape.display)}; Dart has no union types.`,
+      ...commentLines("///", `A JavaScript union of ${codeSpan(shape.display)}; Dart has no union types.`),
       `typedef ${name} = dynamic;`,
     ],
   });
@@ -378,8 +376,8 @@ function unionBase(members: readonly string[]): string {
 /** Emitted text with placeholder tokens reduced to bare names, for docs/keys. */
 function plainText(text: string): string {
   return text
-    .replace(/\uE000\d+\uE001([^\uE002]+)\uE002/g, "$1")
-    .replace(/\uE003\d+\uE004/g, "…");
+    .replace(new RegExp(`${IMPORT_OPEN}\\d+${IMPORT_SEP}([^${IMPORT_CLOSE}]+)${IMPORT_CLOSE}`, "g"), "$1")
+    .replace(new RegExp(`${SUPPORT_OPEN}\\d+${SUPPORT_CLOSE}`, "g"), "…");
 }
 
 function stripNullable(text: string): string {
@@ -400,13 +398,13 @@ function intersection(type: IRType, context: EmitContext): Emitted {
   const comment = [
     ...new Set(
       (type.intersectionTypes ?? []).map((member, index) =>
-        members[index].text.includes(SUPPORT_MARK)
+        members[index].text.includes(SUPPORT_OPEN)
           ? member.originalText ?? member.name
           : plainText(members[index].text),
       ),
     ),
   ].join("&");
-  return { text: `${base.text} /* ${comment.replace(/\*\//g, "* /")} */`, admitsNull: base.admitsNull };
+  return { text: `${base.text} ${blockComment(comment)}`, admitsNull: base.admitsNull };
 }
 
 function reference(type: IRType, context: EmitContext): Emitted {
@@ -877,7 +875,10 @@ export function constructorTypeParameter(
     base: supportBase("", `${owner} constructor ${parameter}`),
     dynamicLike: true,
     render: (name) => [
-      `/// Type parameter ${codeSpan(parameter)} of a TypeScript construct signature of ${codeSpan(owner)}: a Dart constructor cannot declare type parameters, and the signature's return type does not tie it to one of the class's.`,
+      ...commentLines(
+        "///",
+        `Type parameter ${codeSpan(parameter)} of a TypeScript construct signature of ${codeSpan(owner)}: a Dart constructor cannot declare type parameters, and the signature's return type does not tie it to one of the class's.`,
+      ),
       `typedef ${name} = dynamic;`,
     ],
   });
@@ -897,7 +898,7 @@ function fallback(
     key: `fallback:${text}`,
     base: supportBase(prefix, text),
     dynamicLike: true,
-    render: (name) => [`/// ${doc}`, `typedef ${name} = dynamic;`],
+    render: (name) => [...commentLines("///", doc), `typedef ${name} = dynamic;`],
   });
   return { text: token, admitsNull: true };
 }

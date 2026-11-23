@@ -147,12 +147,6 @@ export function isAmbientModuleId(id: string): boolean {
   return id.startsWith(AMBIENT_PREFIX);
 }
 
-/** Removes the delimiting quotes of a quoted TypeScript name only. */
-function unquote(name: string): string {
-  const match = name.match(/^(['"`])([\s\S]*)\1$/);
-  return match ? match[2] : name;
-}
-
 const IDENTIFIER = /^[A-Za-z_$][\w$]*$/;
 
 function isExportRecord(record: ModuleExportRecord): record is ExportRecord {
@@ -184,10 +178,10 @@ function placementOf(facet: SymbolFacet): Placement | undefined {
     return undefined;
   }
   const namespaces = inner.flatMap((scope) =>
-    scope.kind === "namespace" ? scope.jsSegments.map(unquote) : [],
+    scope.kind === "namespace" ? scope.jsSegments : [],
   );
   const name = facet.ir.jsName ?? facet.ir.name;
-  return { moduleId, localPath: [...namespaces, unquote(name)] };
+  return { moduleId, localPath: [...namespaces, name] };
 }
 
 /** A declaration's path inside its module (`[head, ...rest]`), when it belongs to one. */

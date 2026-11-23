@@ -34,7 +34,7 @@ Measured on this repository's corpora (Dart SDK 3.13, `package:js` 0.6.7):
 | three.js (`Three.Core.d.ts`, 420 libraries) | 0 errors, 0 warnings (was 8,342 errors) |
 | js_facade_gen reference cases (90) | **67 parity, 16 deliberately improved, 2 differ, 5 out of scope** — all analyzer-clean |
 | dart2js runtime probe | overloads, rest arguments, named constructors, extension renames, index operators, anonymous factories, promises, the JavaScript `Date` both ways (local and UTC), assertion functions, classes TypeScript cannot construct |
-| 1,714-file stress corpus | no throws, no returned errors, no emission-error markers |
+| 1,715-file stress corpus | no throws, no returned errors, no emission-error markers |
 
 The only analyzer output on these sets is the expected `dart:html`
 deprecation info.
@@ -72,6 +72,15 @@ deprecation info.
   bound to JavaScript `f`), overloaded constructors become named factories,
   rest parameters reach JavaScript as separate arguments, enums cannot be
   instantiated, const enums become compile-time constants.
+- **Names, docs and file names say exactly what they say.** A quoted or
+  numeric property name binds the key JavaScript uses (`"q\"t"` binds `q"t`,
+  `"\x41"` binds `A`, `0x10` binds `"16"`, `1e3` binds `"1000"`); a doc comment
+  stays a comment whatever line ending or character it holds (a lone CR, U+2028,
+  `*/`, backticks, private-use characters), and so does every other text the
+  output repeats; a file named `it's.d.ts`, `cost$x.d.ts`, `a#b.d.ts` or `ü.d.ts`
+  is imported by a correctly encoded and escaped URI. One limit: a key that
+  contains a dot (`"a.b"`, `1.50`) cannot be bound, because `package:js` reads
+  `@JS("a.b")` as the nested path `a`, `b`.
 - **Platform types by identity.** `HTMLElement` → `dart:html` `HtmlElement`,
   `Uint8Array` → `dart:typed_data` `Uint8List` and ~500 more (the reference
   tool's registry, re-validated against the current SDK) — matched on the
@@ -412,7 +421,7 @@ pnpm test:dart            # dart analyze baseline + dart2js runtime probe (needs
 pnpm test:e2e             # generated bindings run against real h3-js, three and leaflet (needs Dart)
 pnpm test:incremental     # watch mode must equal a cold build after every scripted edit
 pnpm bench                # watch rebuild latency per corpus, each build verified
-pnpm test:stress          # the full 1,714-file corpus (opt-in, minutes)
+pnpm test:stress          # the full 1,715-file corpus (opt-in, minutes)
 pnpm exec tsc --noEmit
 pnpm build
 ```

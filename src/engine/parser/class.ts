@@ -10,6 +10,7 @@ import {
 import { parseType } from "@typeParser/type";
 import { IRDeclKind } from "@ir/index";
 import { declarationParseContext, ParseContext } from "./context";
+import { bindingNameOf } from "./propertyKey";
 import {
   declarationModifiersOf,
   nodeMetadata,
@@ -38,7 +39,7 @@ export function parseClass(
       );
       return {
         ...nodeMetadata(node),
-        name: node.getName(),
+        ...bindingNameOf(node),
         type: parseType(node.getTypeNode(), 0, memberContext),
         isReadonly: node.isReadonly(),
         isOptional: node.hasQuestionToken(),
@@ -52,7 +53,7 @@ export function parseClass(
     const memberContext = context.child(`method_${index}_${node.getName()}`);
     return {
       ...nodeMetadata(node),
-      name: node.getName(),
+      ...bindingNameOf(node),
       typeParams: parseTypeParameters(node, memberContext),
       parameters: parseParameters(node, memberContext),
       returnType: parseType(
@@ -81,7 +82,7 @@ export function parseClass(
       const memberContext = context.child(`getter_${index}_${node.getName()}`);
       return {
         ...nodeMetadata(node),
-        name: node.getName(),
+        ...bindingNameOf(node),
         type: parseType(
           node.getReturnTypeNode(),
           0,
@@ -99,7 +100,7 @@ export function parseClass(
       const memberContext = context.child(`setter_${index}_${node.getName()}`);
       return {
         ...nodeMetadata(node),
-        name: node.getName(),
+        ...bindingNameOf(node),
         parameter: parseParameter(node.getParameters()[0], memberContext),
         isStatic: node.isStatic(),
         isAbstract: node.isAbstract(),

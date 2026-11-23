@@ -1,43 +1,110 @@
 /**
  * Text utilities shared by the package:js backend: Dart string literals,
- * dartdoc code spans and JSDoc conversion.
+ * comment rendering, dartdoc code spans and JSDoc conversion.
+ *
+ * Every piece of input-derived text that the backend writes into a library
+ * leaves through one of three functions here: `dartString` (a string
+ * literal), `commentLines` (`//` and `///`) or `blockComment` (a block comment). Each
+ * one makes the text inert (no input can end a comment early, start code or
+ * be read as one of the backend's own markers, `markers.ts`, or draw the
+ * analyzer's text-direction warning), so a declaration file can say what it
+ * likes and the output only ever shows it.
  */
+import { isMarker } from "./markers";
 
 /**
- * A double-quoted Dart string literal for an arbitrary JavaScript name
- * (`E-32`). Escapes backslashes, quotes, interpolation and control
- * characters; the result is always a single valid token.
+ * The line terminators TypeScript recognises: LF, CR, CRLF, U+2028 and
+ * U+2029. Dart ends a comment only at LF or CR; the larger set is split too,
+ * so that no tool reading the output line by line sees a different line than
+ * Dart does.
  */
-export function dartString(value: string): string {
+const LINE_TERMINATORS = /\r\n|[\n\r\u2028\u2029]/;
+const LINE_TERMINATORS_GLOBAL = new RegExp(LINE_TERMINATORS.source, "g");
+
+/** `\u{1f600}`: the escape Dart reads as that code point, in a string literal. */
+function unicodeEscape(code: number): string {
+  return `\\u{${code.toString(16)}}`;
+}
+
+/**
+ * The bidirectional-control code points. Dart's analyzer warns about them in
+ * any comment or string literal (`TEXT_DIRECTION_CODE_POINT_IN_*`), because
+ * they change how the text reads without changing what it means.
+ */
+function isBidiControl(code: number): boolean {
+  return (code >= 0x202a && code <= 0x202e) || (code >= 0x2066 && code <= 0x2069);
+}
+
+/** The code points no emitted text may contain raw: the backend's markers and the bidi controls. */
+function mustEscape(char: string): boolean {
+  return isMarker(char) || isBidiControl(char.codePointAt(0)!);
+}
+
+/** Comment text with `mustEscape` code points spelled `\u{202e}`. */
+function escapedForComment(text: string): string {
+  let out = "";
+  for (const char of text) out += mustEscape(char) ? unicodeEscape(char.codePointAt(0)!) : char;
+  return out;
+}
+
+/**
+ * A Dart string literal for an arbitrary JavaScript string (`E-32`): the
+ * result is always one valid token and denotes exactly `value`'s code points.
+ * Escapes the backslash, the quote in use, `$` (interpolation), control
+ * characters, the line terminators JavaScript has but Dart does not, lone
+ * surrogates (which cannot be written to a UTF-8 file), the backend's own
+ * marker code points and the bidi controls.
+ *
+ * `quote` is `'` for the single-quoted spelling of `import` and `export`
+ * URIs; every other string is double-quoted.
+ */
+export function dartString(value: string, quote: '"' | "'" = '"'): string {
   let escaped = "";
   for (const char of value) {
-    switch (char) {
-      case "\\":
-        escaped += "\\\\";
-        break;
-      case '"':
-        escaped += '\\"';
-        break;
-      case "$":
-        escaped += "\\$";
-        break;
-      case "\n":
-        escaped += "\\n";
-        break;
-      case "\r":
-        escaped += "\\r";
-        break;
-      case "\t":
-        escaped += "\\t";
-        break;
-      default: {
-        const code = char.codePointAt(0)!;
-        escaped +=
-          code < 0x20 ? `\\u{${code.toString(16)}}` : char;
-      }
-    }
+    const code = char.codePointAt(0)!;
+    if (char === "\\") escaped += "\\\\";
+    else if (char === quote) escaped += `\\${quote}`;
+    else if (char === "$") escaped += "\\$";
+    else if (char === "\n") escaped += "\\n";
+    else if (char === "\r") escaped += "\\r";
+    else if (char === "\t") escaped += "\\t";
+    else if (
+      code < 0x20 ||
+      code === 0x85 ||
+      code === 0x2028 ||
+      code === 0x2029 ||
+      (code >= 0xd800 && code <= 0xdfff) ||
+      mustEscape(char)
+    ) {
+      escaped += unicodeEscape(code);
+    } else escaped += char;
   }
-  return `"${escaped}"`;
+  return `${quote}${escaped}${quote}`;
+}
+
+/**
+ * `///` or `//` lines for arbitrary text: one line per line of the text (every
+ * terminator in `LINE_TERMINATORS` ends one), each prefixed, so nothing in the
+ * text can end the comment and leave the rest as code.
+ */
+export function commentLines(marker: "//" | "///", text: string, indent = ""): string[] {
+  return escapedForComment(text)
+    .split(LINE_TERMINATORS)
+    .map((line) => {
+      const body = line.trimEnd();
+      return `${indent}${marker}${body ? ` ${body}` : ""}`;
+    });
+}
+
+/**
+ * A one-line `/* … *\/` comment for arbitrary text. Dart nests block
+ * comments, so neither `*\/` nor `/*` may survive: a space goes between the
+ * two characters wherever either pair meets. Line terminators become spaces,
+ * so the comment stays on the line of the code it annotates.
+ */
+export function blockComment(text: string): string {
+  const flat = escapedForComment(text).replace(LINE_TERMINATORS_GLOBAL, " ");
+  return `/* ${flat.replace(/(?<=\/)(?=\*)|(?<=\*)(?=\/)/g, " ")} */`;
 }
 
 /**
@@ -82,7 +149,7 @@ export function dartDocLines(jsDoc: string | undefined, indent = ""): string[] {
     const body = block
       .replace(/^\/\*\*/, "")
       .replace(/\*\/$/, "")
-      .split(/\r?\n/)
+      .split(LINE_TERMINATORS)
       .map((line) => line.replace(/^\s*\*? ?/, ""));
     let skipping = false;
     for (const raw of body) {
@@ -106,7 +173,9 @@ export function dartDocLines(jsDoc: string | undefined, indent = ""): string[] {
     if (line.trim() === "" && collapsed[collapsed.length - 1]?.trim() === "") continue;
     collapsed.push(line);
   }
-  return collapsed.map((line) => `${indent}///${line ? ` ${line}` : ""}`);
+  // Each line is one line of the doc already (the split above); the renderer
+  // still guards the markers and the bidi controls.
+  return collapsed.flatMap((line) => commentLines("///", line, indent));
 }
 
 /** PascalCase words from arbitrary text, for derived support names. */

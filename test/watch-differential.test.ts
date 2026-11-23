@@ -245,6 +245,61 @@ describe("watch mode equals a cold compilation after every edit", () => {
     }
   }
 
+  /**
+   * Libraries named with characters a URI or a Dart string treats specially (HG-5, `CA-11`, `DAR-014`): the
+   * imports one library writes for another are spelled from its file name, so an edit to that file must
+   * re-render, and re-spell, exactly what a cold build does.
+   */
+  test("edits to files named with a quote, a dollar, a hash, a percent, a space and a non-ASCII letter", async () => {
+    const root = mkdtempSync(join(tmpdir(), "dartify-differential-names-"));
+    roots.push(root);
+    const names = [
+      { file: "it's.d.ts", type: "Quote" },
+      { file: "cost$x.d.ts", type: "Cost" },
+      { file: "a#b.d.ts", type: "Hash" },
+      { file: "a%41b.d.ts", type: "Percent" },
+      { file: "a b.d.ts", type: "Space" },
+      { file: "\u00fc.d.ts", type: "Umlaut" },
+    ];
+    for (const { file, type } of names) writeFileSync(join(root, file), `export interface ${type} {\n  value: number;\n}\n`);
+    writeFileSync(
+      join(root, "main.d.ts"),
+      [
+        ...names.map(({ file, type }) => `import { ${type} } from "./${file.replace(/\.d\.ts$/, "")}";`),
+        ...names.map(({ type }) => `export declare function use${type}(x: ${type}): ${type};`),
+        "",
+      ].join("\n"),
+    );
+    const files = [...names.map(({ file }) => file), "main.d.ts"].map((file) => join(root, file));
+    const outDir = join(root, "out");
+    const session = new WatchSession({ files, outDir });
+    const edit = async (label: string, file: string, apply: (text: string) => string) => {
+      const path = join(root, file);
+      writeFileSync(path, apply(readFileSync(path, "utf8")));
+      const build = await session.build([path]);
+      await expectEquivalent(build, files, outDir, label);
+      return build;
+    };
+
+    const initial = await session.build();
+    await expectEquivalent(initial, files, outDir, "initial build");
+    const mainOf = (build: WatchBuild) => [...build.files].find(([path]) => path.endsWith("main.dart"))![1].content;
+    expect(mainOf(initial)).toContain("import 'a%23b.dart' show Hash;");
+    expect(mainOf(initial)).toContain("import 'it\\'s.dart' show Quote;");
+    expect(mainOf(initial)).toContain("import 'cost\\$x.dart' show Cost;");
+    expect(mainOf(initial)).toContain("import 'a%2541b.dart' show Percent;");
+    expect(mainOf(initial)).toContain("import 'a%20b.dart' show Space;");
+    expect(mainOf(initial)).toContain("import '%C3%BC.dart' show Umlaut;");
+
+    const grown = await edit("a member is added to the file named with a hash", "a#b.d.ts", replace("  value: number;\n", "  value: number;\n  extra: string;\n"));
+    expect([...grown.files].find(([path]) => path.endsWith("a#b.dart"))![1].content).toContain("String get extra");
+    await edit("the file named with a quote is rewritten", "it's.d.ts", (text) => `${text}export declare function more(): Quote;\n`);
+    await edit("the file named with a dollar gains an import of the file named with a space", "cost$x.d.ts", (text) => `import { Space } from "./a b";\n${text}export declare function link(x: Space): Cost;\n`);
+    const linked = await edit("main imports a name the hash file now exports", "main.d.ts", (text) => `${text}export declare function twice(x: Hash, y: Hash): void;\n`);
+    expect(mainOf(linked)).toContain("external void twice(Hash x, Hash y);");
+    await edit("the file named with a percent loses its member", "a%41b.d.ts", replace("  value: number;\n", ""));
+  }, 120_000);
+
   test("export-list edits, with a root", async () => {
     await runExportEdits("Root");
   }, 120_000);

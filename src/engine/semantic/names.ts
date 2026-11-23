@@ -83,7 +83,8 @@ function renameOverloads(
         if (methods.length < 2) continue;
         methods.forEach((method, index) => {
           method.dartName = `${method.name}_${index + 1}`;
-          method.jsName = method.name;
+          // The parser already read the key a quoted or numeric name binds.
+          method.jsName ??= method.name;
         });
         report.overloadGroupsRenamed++;
         report.overloadsRenamed += methods.length;
@@ -333,7 +334,7 @@ function allocateMemberGroups(
     const allocated = allocateName(escaped, [], used);
     for (const node of nodes) {
       node.dartName = allocated;
-      node.jsName = sourceName;
+      node.jsName ??= sourceName;
     }
     used.add(allocated);
 

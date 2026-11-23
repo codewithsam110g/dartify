@@ -21,7 +21,7 @@ import { forEachIRTypeIn } from "@ir/visit";
 import { isCallableOnly, typedefCycle } from "./typedefs";
 import { aliasUnionDisplay, isPlatformType } from "./types";
 import { BROWSER_TYPES } from "./browserTypes";
-import { codeSpan, dartDocLines, dartString } from "./text";
+import { codeSpan, commentLines, dartDocLines, dartString } from "./text";
 import {
   constructorTypeParameter,
   core as coreName,
@@ -69,9 +69,12 @@ export function jsName(binding: IRBindingName): string {
   return binding.jsName ?? binding.name;
 }
 
+/**
+ * A computed key (`[Symbol.iterator]`): read from the name as written, because
+ * `jsName` is the decoded key, and `"[x]"` is an ordinary property named `[x]`.
+ */
 function isComputed(binding: IRBindingName): boolean {
-  const name = jsName(binding);
-  return name.startsWith("[") && name.endsWith("]");
+  return binding.name.startsWith("[") && binding.name.endsWith("]");
 }
 
 function isRenamed(binding: IRBindingName): boolean {
@@ -89,12 +92,6 @@ function isTopLevelStatic(
 ): boolean {
   if (!member.isStatic) return false;
   return isRenamed(member) || options.inherited.has(jsName(member));
-}
-
-/** Removes the delimiting quotes of a quoted TypeScript name only (`E-13`). */
-function unquote(name: string): string {
-  const match = name.match(/^(['"`])([\s\S]*)\1$/);
-  return match ? match[2] : name;
 }
 
 /** `a`, `a.b`: a specifier JavaScript can address as a property path. */
@@ -126,10 +123,10 @@ export function jsPath(facet: SymbolFacet, context?: EmitContext): string {
   const root = isGlobal ? undefined : isAmbientModule || facet.origin.fileIsModule ? context?.jsRoot : undefined;
   const segments = scopes.flatMap((scope) => {
     if (scope.kind === "global") return [];
-    if (scope.kind === "namespace") return scope.jsSegments.map(unquote);
+    if (scope.kind === "namespace") return scope.jsSegments;
     return root === undefined && isJsPropertyPath(scope.specifier) ? [scope.specifier] : [];
   });
-  return [...(root ? [root] : []), ...segments, unquote(jsName(facet.ir))].join(".");
+  return [...(root ? [root] : []), ...segments, jsName(facet.ir)].join(".");
 }
 
 function jsAnnotation(path: string, indent = ""): string {
@@ -137,11 +134,11 @@ function jsAnnotation(path: string, indent = ""): string {
 }
 
 function memberAnnotation(binding: IRBindingName, indent = "  "): string[] {
-  return isRenamed(binding) ? [jsAnnotation(unquote(jsName(binding)), indent)] : [];
+  return isRenamed(binding) ? [jsAnnotation(jsName(binding), indent)] : [];
 }
 
-function computedComment(binding: IRBindingName, indent = "  "): string {
-  return `${indent}// Unsupported computed JavaScript member preserved in IR: ${jsName(binding).replace(/\r?\n/g, " ")}`;
+function computedComment(binding: IRBindingName, indent = "  "): string[] {
+  return commentLines("//", `Unsupported computed JavaScript member preserved in IR: ${binding.name}`, indent);
 }
 
 function docs(node: { jsDoc?: string }, indent = ""): string[] {
@@ -470,7 +467,7 @@ function emitProperty(
   options: MemberOptions,
 ): void {
   if (isComputed(property)) {
-    sink.body.push(computedComment(property));
+    sink.body.push(...computedComment(property));
     return;
   }
   const type = overrideValueType(
@@ -482,7 +479,7 @@ function emitProperty(
   const name = dartName(property);
   if (isTopLevelStatic(property, options)) {
     const binding = `${options.ownerDartName}_${name}`;
-    const path = `${options.ownerJsPath}.${unquote(jsName(property))}`;
+    const path = `${options.ownerJsPath}.${jsName(property)}`;
     sink.topLevel.push(...docs(property), jsAnnotation(path), `external ${type} get ${binding};`);
     if (!property.isReadonly) {
       sink.topLevel.push(jsAnnotation(path), `external set ${binding}(${type} value);`);
@@ -503,7 +500,7 @@ function emitProperty(
 
 function emitMethod(method: IRMethod, sink: MemberSink, options: MemberOptions): void {
   if (isComputed(method)) {
-    sink.body.push(computedComment(method));
+    sink.body.push(...computedComment(method));
     return;
   }
   const context = withTypeParams(options.context, method.typeParams);
@@ -520,7 +517,7 @@ function emitMethod(method: IRMethod, sink: MemberSink, options: MemberOptions):
     const binding = `${options.ownerDartName}_${name}`;
     sink.topLevel.push(
       ...docs(method),
-      jsAnnotation(`${options.ownerJsPath}.${unquote(jsName(method))}`),
+      jsAnnotation(`${options.ownerJsPath}.${jsName(method)}`),
       `external ${signature.replace("%NAME%", binding)};`,
     );
     return;
@@ -536,7 +533,7 @@ function emitMethod(method: IRMethod, sink: MemberSink, options: MemberOptions):
 
 function emitGetter(getter: IRGetAccessor, sink: MemberSink, options: MemberOptions): void {
   if (isComputed(getter)) {
-    sink.body.push(computedComment(getter));
+    sink.body.push(...computedComment(getter));
     return;
   }
   const type = overrideValueType(
@@ -549,7 +546,7 @@ function emitGetter(getter: IRGetAccessor, sink: MemberSink, options: MemberOpti
   if (isTopLevelStatic(getter, options)) {
     sink.topLevel.push(
       ...docs(getter),
-      jsAnnotation(`${options.ownerJsPath}.${unquote(jsName(getter))}`),
+      jsAnnotation(`${options.ownerJsPath}.${jsName(getter)}`),
       `external ${type} get ${options.ownerDartName}_${name};`,
     );
     return;
@@ -564,7 +561,7 @@ function emitGetter(getter: IRGetAccessor, sink: MemberSink, options: MemberOpti
 
 function emitSetter(setter: IRSetAccessor, sink: MemberSink, options: MemberOptions): void {
   if (isComputed(setter)) {
-    sink.body.push(computedComment(setter));
+    sink.body.push(...computedComment(setter));
     return;
   }
   const parameterType = overrideValueType(
@@ -577,7 +574,7 @@ function emitSetter(setter: IRSetAccessor, sink: MemberSink, options: MemberOpti
   const name = dartName(setter);
   if (isTopLevelStatic(setter, options)) {
     sink.topLevel.push(
-      jsAnnotation(`${options.ownerJsPath}.${unquote(jsName(setter))}`),
+      jsAnnotation(`${options.ownerJsPath}.${jsName(setter)}`),
       `external set ${options.ownerDartName}_${name}(${parameter});`,
     );
     return;
@@ -880,7 +877,7 @@ function heritageText(heritage: Heritage): string {
 
 function droppedHeritageComment(heritage: Heritage): string[] {
   return heritage.dropped.length > 0
-    ? [`// Heritage with no Dart class to inherit from: ${heritage.dropped.join(", ")}`]
+    ? commentLines("//", `Heritage with no Dart class to inherit from: ${heritage.dropped.join(", ")}`)
     : [];
 }
 
@@ -1362,7 +1359,7 @@ function propertyBag(
   for (const property of declaration.properties) {
     if (property.isStatic) continue;
     if (isComputed(property) || isRenamed(property)) {
-      omitted.push(jsName(property));
+      omitted.push(property.name);
       continue;
     }
     fields.push({
@@ -1453,7 +1450,7 @@ export function emitInterface(
         (field) => `${field.required ? "required " : ""}${field.type} ${field.name}`,
       );
       if (bag.omitted.length > 0) {
-        sink.body.push(`  // Not settable through the factory: ${bag.omitted.join(", ")}`);
+        sink.body.push(...commentLines("//", `Not settable through the factory: ${bag.omitted.join(", ")}`, "  "));
       }
       sink.body.push(
         `  external factory ${name}(${params.length > 0 ? `{${params.join(", ")}}` : ""});`,
@@ -1698,7 +1695,7 @@ export function emitAugmentation(facet: SymbolFacet, context: EmitContext): Emit
   const getProperty = context.plan.importName("package:js/js_util.dart", "getProperty");
   const setProperty = context.plan.importName("package:js/js_util.dart", "setProperty");
   const callMethod = context.plan.importName("package:js/js_util.dart", "callMethod");
-  const literal = (binding: IRBindingName) => dartString(unquote(jsName(binding)));
+  const literal = (binding: IRBindingName) => dartString(jsName(binding));
 
   const body: string[] = [];
   const getter = (binding: IRBindingName, type: IRType, text: string, doc: { jsDoc?: string }) => {
@@ -1846,9 +1843,12 @@ export function emitAugmentation(facet: SymbolFacet, context: EmitContext): Emit
 
   const lines =
     body.length === 0
-      ? [`// ${declaration.name} adds nothing Dart can express to ${mappedLabel}.`]
+      ? commentLines("//", `${declaration.name} adds nothing Dart can express to ${mappedLabel}.`)
       : [
-          `/// Members this project adds to \`${mapped.name}\` (${mapped.library === GENERATED_LIBRARY ? "generated" : mapped.library}), which TypeScript merges into the host type.`,
+          ...commentLines(
+            "///",
+            `Members this project adds to \`${mapped.name}\` (${mapped.library === GENERATED_LIBRARY ? "generated" : mapped.library}), which TypeScript merges into the host type.`,
+          ),
           `extension ${name}${emitTypeParams(declaration.typeParams, scope)} on ${receiver} {`,
           ...body,
           "}",
@@ -1892,7 +1892,7 @@ export function emitTypeAlias(facet: SymbolFacet, context: EmitContext): Emitted
     return {
       lines: [
         ...docs(declaration),
-        ...(original ? [`/// Unrepresentable in Dart: ${codeSpan(original)}`] : []),
+        ...(original ? commentLines("///", `Unrepresentable in Dart: ${codeSpan(original)}`) : []),
         `typedef ${name}${typeParams} = dynamic;`,
       ],
       diagnostics: [],
@@ -1905,7 +1905,7 @@ export function emitTypeAlias(facet: SymbolFacet, context: EmitContext): Emitted
     return {
       lines: [
         ...docs(declaration),
-        `/// Recursive TypeScript alias ${codeSpan(original)}; Dart typedefs cannot refer to themselves.`,
+        ...commentLines("///", `Recursive TypeScript alias ${codeSpan(original)}; Dart typedefs cannot refer to themselves.`),
         `typedef ${name}${typeParams} = dynamic;`,
       ],
       diagnostics: [],
@@ -1916,7 +1916,7 @@ export function emitTypeAlias(facet: SymbolFacet, context: EmitContext): Emitted
     return {
       lines: [
         ...docs(declaration),
-        `/// A JavaScript union of ${codeSpan(unionDisplay)}; Dart has no union types.`,
+        ...commentLines("///", `A JavaScript union of ${codeSpan(unionDisplay)}; Dart has no union types.`),
         `typedef ${name}${typeParams} = dynamic;`,
       ],
       diagnostics: [],
@@ -1974,7 +1974,7 @@ export function emitEnum(facet: SymbolFacet, context: EmitContext): EmittedDecla
       const value = enumMemberValue(member);
       const literal = value === undefined ? undefined : dartLiteral(value);
       if (literal === undefined) {
-        body.push(`  // ${jsName(member)}: no compile-time value`);
+        body.push(...commentLines("//", `${member.name}: no compile-time value`, "  "));
         diagnostics.push({
           code: "CONST_ENUM_MEMBER_WITHOUT_VALUE",
           name,
@@ -1997,7 +1997,7 @@ export function emitEnum(facet: SymbolFacet, context: EmitContext): EmittedDecla
   for (const member of declaration.members) {
     if (isRenamed(member)) {
       topLevel.push(
-        jsAnnotation(`${path}.${unquote(jsName(member))}`),
+        jsAnnotation(`${path}.${jsName(member)}`),
         `external ${valueType} get ${name}_${dartName(member)};`,
       );
       continue;

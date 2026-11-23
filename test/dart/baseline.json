@@ -41,6 +41,9 @@
     "generics": {},
     "generics_augment": {},
     "consumers": {},
-    "generic_consumers": {}
+    "generic_consumers": {},
+    "text_hostile": {},
+    "text_keys": {},
+    "text_consumers": {}
   }
 }

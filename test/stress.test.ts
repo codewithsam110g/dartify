@@ -3,7 +3,7 @@
  *
  *   DARTIFY_STRESS=1 pnpm test:run test/stress.test.ts
  *
- * Runs the current 1,716-file `def_files/` corpus and asserts on the *output*,
+ * Runs the current 1,719-file `def_files/` corpus and asserts on the *output*,
  * not just the absence of an exception (`X-12`): no file may throw, return a
  * non-TypeScript generation/emission error, or contain an
  * `// ERROR emitting` marker. Deliberately snapshot-free: byte-exact output over a corpus this

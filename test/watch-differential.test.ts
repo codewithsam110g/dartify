@@ -45,6 +45,8 @@ interface Edit {
   apply: (text: string) => string;
   /** Files the edit creates (they become part of the program via imports). */
   creates?: Record<string, string>;
+  /** What the Dart output (every library, joined) must now say, besides equalling a cold build. */
+  check?: (dart: string) => void;
 }
 
 const replace = (from: string | RegExp, to: string) => (text: string) => {
@@ -149,6 +151,39 @@ const EDITS: Edit[] = [
   { name: "structural: the shape grows past the class", file: "other.d.ts", apply: replace("  readonly id?: string;\n", "  readonly id?: string;\n  readonly extra: number;\n") },
   { name: "structural: the class grows to fit again", file: "base.d.ts", apply: replace("  name: string;\n", "  name: string;\n  extra: number;\n  id?: string;\n") },
   { name: "no-op: identical rewrite", file: "base.d.ts", apply: (text) => text },
+  // Keys package:js cannot express (HD-26): a key is edited into one, and back. Statics and enum members become
+  // top-level accessors of their library and read their owner's object; an instance member moves into the class's
+  // extension, which every subclass's output depends on.
+  {
+    name: "keys: an instance key becomes a dotted one",
+    file: "base.d.ts",
+    apply: replace("  name: string;\n", '  "na.me": string;\n'),
+    check: (dart) => expect(dart).toContain('getProperty<String>(this, "na.me")'),
+  },
+  {
+    name: "keys: a static becomes a hyphenated one",
+    file: "base.d.ts",
+    apply: replace("  static count: number;\n", '  static "co-unt": number;\n'),
+    check: (dart) => expect(dart).toContain('getProperty<num>(_Animal$object, "co-unt")'),
+  },
+  {
+    name: "keys: an enum member becomes a hyphenated one",
+    file: "base.d.ts",
+    apply: replace("  Low,\n", '  "lo-w",\n'),
+    check: (dart) => expect(dart).toContain('getProperty<num>(_Level$object, "lo-w")'),
+  },
+  {
+    name: "keys: the instance key is an identifier again",
+    file: "base.d.ts",
+    apply: replace('  "na.me": string;\n', "  name: string;\n"),
+    check: (dart) => expect(dart).not.toContain('"na.me"'),
+  },
+  {
+    name: "keys: the static and the enum member are identifiers again",
+    file: "base.d.ts",
+    apply: (text) => text.replace('  static "co-unt": number;\n', "  static count: number;\n").replace('  "lo-w",\n', "  Low,\n"),
+    check: (dart) => expect(dart).not.toContain("$object"),
+  },
 ];
 
 /**
@@ -225,6 +260,7 @@ describe("watch mode equals a cold compilation after every edit", () => {
       writeFileSync(path, edit.apply(readFileSync(path, "utf8")));
       const build = await session.build([path, ...Object.keys(edit.creates ?? {}).map((name) => join(root, name))]);
       await expectEquivalent(build, files, outDir, edit.name);
+      edit.check?.([...build.files.values()].map((file) => file.content).join("\n"));
     }
   }, 120_000);
 

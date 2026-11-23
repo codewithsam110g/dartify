@@ -44,6 +44,8 @@
     "generic_consumers": {},
     "text_hostile": {},
     "text_keys": {},
+    "text_jsutil": {},
+    "text_jsutil_root": {},
     "text_consumers": {}
   }
 }

@@ -24,6 +24,16 @@ void main() {
   final Object newline = ConstMode.Newline;
   final String enumMember = Mode_JS$A_q;
 
+  // Keys package:js cannot express (a dot, a comma, none; a static or enum name that is not an identifier) are
+  // read through js_util with the same Dart names (HD-26).
+  final num dotted = quoted.JS$dot_ted;
+  final num comma = quoted.JS$com_ma;
+  final num emptyKey = quoted.JS$binding;
+  quoted.JS$dot_ted = 1;
+  final num instanceMethod = QuotedClass().JS$inst_dotted(1);
+  final num staticDotted = QuotedClass_JS$s_dotted;
+  QuotedClass_JS$static_method();
+
   // Export aliases: the declaration under its second public names.
   exported();
   final num value = exportedValue;
@@ -34,4 +44,5 @@ void main() {
   unionOf(1);
 
   print([quote, dollar, hex, scientific, plain, staticMember, separators, newline, enumMember, value, simple]);
+  print([dotted, comma, emptyKey, instanceMethod, staticDotted]);
 }

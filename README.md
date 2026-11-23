@@ -34,7 +34,7 @@ Measured on this repository's corpora (Dart SDK 3.13, `package:js` 0.6.7):
 | three.js (`Three.Core.d.ts`, 420 libraries) | 0 errors, 0 warnings (was 8,342 errors) |
 | js_facade_gen reference cases (90) | **67 parity, 16 deliberately improved, 2 differ, 5 out of scope** — all analyzer-clean |
 | dart2js runtime probe | overloads, rest arguments, named constructors, extension renames, index operators, anonymous factories, promises, the JavaScript `Date` both ways (local and UTC), assertion functions, classes TypeScript cannot construct |
-| 1,715-file stress corpus | no throws, no returned errors, no emission-error markers |
+| 1,716-file stress corpus | no throws, no returned errors, no emission-error markers |
 
 The only analyzer output on these sets is the expected `dart:html`
 deprecation info.
@@ -78,9 +78,14 @@ deprecation info.
   stays a comment whatever line ending or character it holds (a lone CR, U+2028,
   `*/`, backticks, private-use characters), and so does every other text the
   output repeats; a file named `it's.d.ts`, `cost$x.d.ts`, `a#b.d.ts` or `ü.d.ts`
-  is imported by a correctly encoded and escaped URI. One limit: a key that
-  contains a dot (`"a.b"`, `1.50`) cannot be bound, because `package:js` reads
-  `@JS("a.b")` as the nested path `a`, `b`.
+  is imported by a correctly encoded and escaped URI. A key `package:js` cannot
+  express as an `@JS` name is read through `js_util` with its exact key, never
+  through a path: an instance member whose key contains a dot (`"a.b"`, `1.50`,
+  which `package:js` would read as the nested path `a`, `b`) or a comma, or is
+  empty, becomes a member of the class's generated extension, and a static or
+  enum member that is not an identifier (`"light-blue"`, `16`, which crash
+  dart2js as a path) becomes a top-level accessor that reads its owner's object.
+  The Dart names do not change.
 - **Platform types by identity.** `HTMLElement` → `dart:html` `HtmlElement`,
   `Uint8Array` → `dart:typed_data` `Uint8List` and ~500 more (the reference
   tool's registry, re-validated against the current SDK) — matched on the
@@ -421,7 +426,7 @@ pnpm test:dart            # dart analyze baseline + dart2js runtime probe (needs
 pnpm test:e2e             # generated bindings run against real h3-js, three and leaflet (needs Dart)
 pnpm test:incremental     # watch mode must equal a cold build after every scripted edit
 pnpm bench                # watch rebuild latency per corpus, each build verified
-pnpm test:stress          # the full 1,715-file corpus (opt-in, minutes)
+pnpm test:stress          # the full 1,716-file corpus (opt-in, minutes)
 pnpm exec tsc --noEmit
 pnpm build
 ```

@@ -48,6 +48,19 @@ function bindings(text: string): [string, string][] {
   return found.filter(([name], index) => found.findIndex(([other]) => other === name) === index);
 }
 
+/**
+ * Every JavaScript key the output binds, in order, whether through an `@JS("…")` annotation or as the key
+ * argument of a `js_util` call (HD-26); a getter and its setter name one key once.
+ */
+function keysOf(text: string): string[] {
+  const keys = [
+    ...text.matchAll(
+      /@JS\(("(?:[^"\\]|\\[\s\S])*")\)|(?:getProperty|setProperty|callMethod)(?:<[^>\n]*>)?\((?:this|_[\w$]+), ("(?:[^"\\]|\\[\s\S])*")/g,
+    ),
+  ].map((match) => dartStringValue(match[1] ?? match[2]));
+  return keys.filter((key, index) => key !== keys[index - 1]);
+}
+
 /** The hostile fixture, written to disk and rendered: output text by source file name. */
 async function hostileOutput(): Promise<{ dart: ReadonlyMap<string, string>; files: Map<string, { content: string }> }> {
   return withTestProgram(hostileFiles(), {}, ({ dart, report }) => ({ dart: new Map(dart), files: new Map(report.files) }));
@@ -190,12 +203,18 @@ describe("HG5-1 on the whole hostile fixture", () => {
       const code = codeOnly(text);
       // Every statement of the code that remains starts a known Dart construct: nothing the input wrote
       // can add a statement of its own.
+      // A member bound through `js_util` (HD-26) is a getter, setter or method with a body.
+      const bodied = String.raw`(?:set [\w$]+\(.*\) => |[\w$<>?,\[\] ]+ (?:get )?[\w$]+(?:<.*>)?(?:\(.*\))? (?:=>|\{))`;
+      const known = [
+        /^(?:@JS\(|@anonymous|library |import |export |typedef |abstract class |class |extension |external |\})/,
+        new RegExp(`^${bodied}`),
+        new RegExp(`^  (?:external |static const |@JS\\(|\\}|${bodied})`),
+        /^    (?:final |while |args\.|return |\}|<)/,
+        /^\s*\/\*/,
+      ];
       for (const line of code.split("\n")) {
         if (line.trim() === "") continue;
-        expect(
-          /^(?:@JS\(|@anonymous|library |import |export |typedef |abstract class |class |extension |external |  external |  static const |\}|\s*\/\*|  @JS\()/.test(line),
-          `${file}: ${line}`,
-        ).toBe(true);
+        expect(known.some((pattern) => pattern.test(line)), `${file}: ${line}`).toBe(true);
       }
     }
   });
@@ -419,7 +438,8 @@ describe("HG5-4: property names are the runtime keys (DAR-013)", () => {
     const text = await dart(
       `export interface N { 0x10: number; 1e3: number; 1.50: number; 0b11: number; 0o17: number; 1_000: number; .5: number; 5.: number; 1e21: number }\nexport declare const n: N;`,
     );
-    expect(bindings(text).map(([, key]) => key)).toEqual(["16", "1000", "1.5", "3", "15", "1000", "0.5", "5", "1e+21", "n"]);
+    // A key with a dot cannot be an `@JS` name (HD-26): those read through `js_util`, with the same key.
+    expect(keysOf(text)).toEqual(["16", "1000", "1.5", "3", "15", "1000", "0.5", "5", "1e+21", "n"]);
   });
 
   test("class members: methods, accessors and statics", async () => {
@@ -430,7 +450,9 @@ describe("HG5-4: property names are the runtime keys (DAR-013)", () => {
     expect(keys["JS$q_t"]).toBe('q"t');
     expect(keys["JS$g_h"]).toBe("g-h");
     expect(keys["C_JS$s_x41"]).toBe("C.sA");
-    expect(keys["C_JS$0x10"]).toBe("C.16");
+    // `16` is not an identifier: a path through it crashes dart2js, so the static is read through `js_util`.
+    expect(keys["C_JS$0x10"]).toBeUndefined();
+    expect(text).toContain('String get C_JS$0x10 => getProperty<String>(_C$object, "16");');
   });
 
   test("an object type literal's members", async () => {
@@ -447,11 +469,11 @@ describe("HG5-4: property names are the runtime keys (DAR-013)", () => {
     const text = await dart(
       `export declare enum E { "a-b" = 1, 0x10 = 2, 'x${BS}ny' = 3, plain = 4 }\nexport declare const enum C { "q${BS}"" = "v${BS}"1" }`,
     );
-    expect(bindings(text)).toEqual([
-      ["E_JS$a_b", "E.a-b"],
-      ["E_JS$0x10", "E.16"],
-      ["E_JS$x_ny", "E.x\ny"],
-    ]);
+    // None of the keys is a path segment dart2js compiles (HD-26): each is read from the enum's object.
+    expect(bindings(text)).toEqual([["_E$object", "E"]]);
+    expect(text).toContain('num get E_JS$a_b => getProperty<num>(_E$object, "a-b");');
+    expect(text).toContain('num get E_JS$0x10 => getProperty<num>(_E$object, "16");');
+    expect(text).toContain('num get E_JS$x_ny => getProperty<num>(_E$object, "x\\ny");');
     expect(text).toContain('static const String JS$q = "v\\"1";');
   });
 

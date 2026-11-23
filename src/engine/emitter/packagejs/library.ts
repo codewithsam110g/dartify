@@ -82,6 +82,7 @@ export interface SupportDeclaration {
 
 export class LibraryPlan {
   private readonly declared = new Set<string>();
+  private readonly published = new Set<string>();
   private readonly uris: string[] = [];
   private readonly uriIndex = new Map<string, number>();
   private readonly supports: SupportDeclaration[] = [];
@@ -92,6 +93,21 @@ export class LibraryPlan {
   /** Records a top-level name this library declares. */
   declare(name: string): void {
     this.declared.add(name);
+  }
+
+  /**
+   * A top-level name this library declares that no line scan can see: a
+   * declaration with a body, such as a `js_util`-bound static (HD-26), which
+   * the library's public names must still list.
+   */
+  declarePublic(name: string): void {
+    this.declared.add(name);
+    this.published.add(name);
+  }
+
+  /** The names `declarePublic` recorded. */
+  publicDeclarations(): ReadonlySet<string> {
+    return this.published;
   }
 
   isDeclared(name: string): boolean {

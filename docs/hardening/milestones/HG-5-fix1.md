@@ -1,6 +1,6 @@
 # HG-5 fix1 brief: keys package:js cannot express
 
-**Status:** Approved (2026-11-23)
+**Status:** Done (2026-11-23)
 **Implementer:** continues the HG-5 agent (SendMessage); the planner may hand it to a fresh `implementer`.
 **Branch:** `hg-5`, in its existing worktree (`.claude/worktrees/hg-5`), after the planner merges this brief in.
 **Decisions:** D-09, D-14, D-16, D-27, HD-22, HD-23, **HD-26** (agreed for this round). Read HD-26, HD-22 and HD-23 in
@@ -42,4 +42,22 @@ edits to decision records, the findings register, `docs/issues.md`, `CHANGELOG.m
 
 ## Planner rulings
 
+**Review (2026-11-23).** Planner reran `tsc` (clean), `pnpm test` (795/21) and `pnpm test:dart` (12/12); read the
+source diff (3 files, +272/−88). Gated corpora byte-identical; in the stress corpus only three.js `GPUFeatureMap`
+(two hyphenated enum members) changes, to the HD-26 form, analyzer-clean.
+- Accepted: F1–F4 as built. Measured under dart2js, `package:js` misreads exactly three instance keys: one holding `.`
+  (nested path), one holding `,` (cut there), and the empty key (reads the Dart name); all three take the `js_util`
+  form. Statics and enum members whose key is not an ASCII identifier segment read the owner's object; an owner whose
+  own path is invalid is read from the longest valid prefix.
+- Deviations accepted: `invalidJsSegments` split into a member rule (the key whole: no `.`, no `,`, not empty) and a
+  declaration rule (every segment an identifier); ASCII-only `isPathSegment`, as `isJsPropertyPath`; enum accessors
+  without docs, as the getters they replace.
+- Issue 1 (a top-level value or class exported under a non-identifier public name binds an invalid path under a root:
+  `@JS("Root.simple-alias")`; the base emitted `@JS("Root.\"simple-alias\"")`, equally invalid): real, from the HD-17
+  routes, outside HD-26's wording. Registered as `PLN-009`; taken to the user.
+- Issue 2 (TS2452 numeric enum member names accepted as before) and issue 3 (collisions, `PLN-008`): noted.
+
 ## History
+
+- Done 2026-11-23 by the HG-5 agent. Gate: suite 795/21, S2 2/2, S3 2/2, S4 54/54, S5 3/3, Dart 12/12, incremental
+  11/11, e2e 3/3, build, stress 1,716 files.

@@ -356,6 +356,7 @@ function renderLibrary(
   for (const line of finished.body.split("\n")) {
     declareTopLevel({ declare: (name) => publicNames.add(name) }, line);
   }
+  for (const name of plan.publicDeclarations()) publicNames.add(name);
   for (const name of [...publicNames]) if (name.startsWith("_")) publicNames.delete(name);
   return {
     content,

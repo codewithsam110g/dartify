@@ -94,6 +94,34 @@ function isTopLevelStatic(
   return isRenamed(member) || options.inherited.has(jsName(member));
 }
 
+/**
+ * Whether `package:js` reads `@JS("<key>")` on an instance member as that key.
+ * Verified under dart2js for getters, setters and methods: every string works
+ * (spaces, quotes, `$`, line terminators, NUL, lone surrogates, `-`, `/`, `[`
+ * and the rest) except three. A key containing `.` is a nested path
+ * (`o["a"]["b"]`, and `.a` is `o[""]["a"]`); a key containing `,` is cut at the
+ * comma (`a,b` reads `o["a"]`); the empty key reads the member's Dart name.
+ * Those bind through `js_util` (HD-26).
+ */
+export function isInstanceKey(key: string): boolean {
+  return key !== "" && !key.includes(".") && !key.includes(",");
+}
+
+/**
+ * Whether a key is one segment of a dotted `@JS` path dart2js compiles as
+ * written: a plain identifier name. A static or enum member of any other name
+ * (`light-blue`, `16`, `q"t`, `a.b`) crashes the compiler as a path and is
+ * bound through `js_util` (HD-26).
+ */
+export function isPathSegment(key: string): boolean {
+  return /^[A-Za-z_$][\w$]*$/.test(key);
+}
+
+/** Whether HD-26 binds the member through `js_util`: its key cannot be an `@JS` name or path segment. */
+function needsJsUtil(member: IRBindingName & { isStatic: boolean }): boolean {
+  return member.isStatic ? !isPathSegment(jsName(member)) : !isInstanceKey(jsName(member));
+}
+
 /** `a`, `a.b`: a specifier JavaScript can address as a property path. */
 export function isJsPropertyPath(specifier: string): boolean {
   return /^[A-Za-z_$][\w$]*(\.[A-Za-z_$][\w$]*)*$/.test(specifier);
@@ -198,6 +226,8 @@ interface MemberSink {
   body: string[];
   extension: string[];
   topLevel: string[];
+  /** The owner's JavaScript object, once a member that needs it has been written (`ownerObject`). */
+  ownerObject?: string;
 }
 
 interface MemberOptions {
@@ -461,6 +491,30 @@ function propertyType(property: IRProperties, context: EmitContext): string {
     : emitType(property.type, context);
 }
 
+/**
+ * A member bound through `js_util` (HD-26): where its lines go, the Dart name
+ * it takes, and the site it reads from. An instance member is a member of the
+ * class's generated extension and reads `this`; a static or enum member is a
+ * top-level accessor of the owner's library, `Owner_name`, and reads the
+ * owner's JavaScript object.
+ */
+function jsUtilBinding(
+  member: IRBindingName & { isStatic: boolean },
+  sink: MemberSink,
+  options: MemberOptions,
+): { site: JsUtilSite; name: string; target: string[] } {
+  const { context } = options;
+  if (!member.isStatic) {
+    // The extension's body sees the on-type's members unqualified: a member of the class
+    // named like a `js_util` function must not capture the call (as in an augmentation).
+    for (const fn of JS_UTIL_FUNCTIONS) if (context.shadowed?.has(fn)) context.plan.declare(fn);
+    return { site: jsUtilSite(context, context, "  ", "this"), name: dartName(member), target: sink.extension };
+  }
+  const name = `${options.ownerDartName}_${dartName(member)}`;
+  context.plan.declarePublic(name);
+  return { site: jsUtilSite(context, context, "", ownerObject(sink, options)), name, target: sink.topLevel };
+}
+
 function emitProperty(
   property: IRProperties,
   sink: MemberSink,
@@ -468,6 +522,13 @@ function emitProperty(
 ): void {
   if (isComputed(property)) {
     sink.body.push(...computedComment(property));
+    return;
+  }
+  if (needsJsUtil(property)) {
+    const { site, name, target } = jsUtilBinding(property, sink, options);
+    const type = propertyType(property, options.context);
+    target.push(...jsUtilGetter(site, name, property, property.type, type, property));
+    if (!property.isReadonly) target.push(jsUtilSetter(site, name, property, type, "value"));
     return;
   }
   const type = overrideValueType(
@@ -503,6 +564,11 @@ function emitMethod(method: IRMethod, sink: MemberSink, options: MemberOptions):
     sink.body.push(...computedComment(method));
     return;
   }
+  if (needsJsUtil(method)) {
+    const { site, name, target } = jsUtilBinding(method, sink, options);
+    target.push(...jsUtilMethod(site, name, method));
+    return;
+  }
   const context = withTypeParams(options.context, method.typeParams);
   const returnType = overrideValueType(
     method,
@@ -536,6 +602,11 @@ function emitGetter(getter: IRGetAccessor, sink: MemberSink, options: MemberOpti
     sink.body.push(...computedComment(getter));
     return;
   }
+  if (needsJsUtil(getter)) {
+    const { site, name, target } = jsUtilBinding(getter, sink, options);
+    target.push(...jsUtilGetter(site, name, getter, getter.type, emitType(getter.type, options.context), getter));
+    return;
+  }
   const type = overrideValueType(
     getter,
     getter.type,
@@ -562,6 +633,12 @@ function emitGetter(getter: IRGetAccessor, sink: MemberSink, options: MemberOpti
 function emitSetter(setter: IRSetAccessor, sink: MemberSink, options: MemberOptions): void {
   if (isComputed(setter)) {
     sink.body.push(...computedComment(setter));
+    return;
+  }
+  if (needsJsUtil(setter)) {
+    const { site, name, target } = jsUtilBinding(setter, sink, options);
+    const type = emitType(setter.parameter.type, options.context);
+    target.push(jsUtilSetter(site, name, setter, type, parameterName(setter.parameter)));
     return;
   }
   const parameterType = overrideValueType(
@@ -1628,6 +1705,163 @@ const OBJECT_MEMBERS: ReadonlySet<string> = new Set(["hashCode", "noSuchMethod",
 const JS_UTIL_FUNCTIONS = ["callMethod", "getProperty", "setProperty"] as const;
 
 /**
+ * Where a member bound through `js_util` is written (HD-22, HD-26): its
+ * indentation, the Dart expression for the JavaScript object it reads (`this`
+ * in an extension, the owner's object for a static), the type scope its types
+ * are written in, and the three `js_util` functions it calls, as import tokens.
+ */
+interface JsUtilSite {
+  indent: string;
+  receiver: string;
+  scope: EmitContext;
+  getProperty: string;
+  setProperty: string;
+  callMethod: string;
+}
+
+/**
+ * The Dart expression for a static or enum member's owner (the class or enum
+ * object), written once as a top-level getter of the owner's library, `_Owner$object`
+ * (HD-26). The path is the owner's own binding, valid by construction: through
+ * `--js-root` and the export routes (HD-17) where there are any. When one of its
+ * segments is not a plain identifier (a class exported as `"d-alias"`), the object
+ * is read from the longest valid prefix by `js_util`.
+ */
+function ownerObject(
+  sink: { topLevel: string[]; ownerObject?: string },
+  owner: { ownerDartName: string; ownerJsPath: string; context: EmitContext },
+): string {
+  if (sink.ownerObject) return sink.ownerObject;
+  const { context } = owner;
+  const name = `_${owner.ownerDartName}$object`;
+  sink.ownerObject = name;
+  context.plan.declare(name);
+  const segments = owner.ownerJsPath.split(".");
+  let valid = 0;
+  while (valid < segments.length && isPathSegment(segments[valid])) valid++;
+  if (valid === segments.length) {
+    sink.topLevel.push(jsAnnotation(owner.ownerJsPath), `external Object get ${name};`);
+    return name;
+  }
+  const getProperty = context.plan.importName("package:js/js_util.dart", "getProperty");
+  let object: string;
+  if (valid > 0) {
+    object = `${name}$root`;
+    context.plan.declare(object);
+    sink.topLevel.push(jsAnnotation(segments.slice(0, valid).join(".")), `external Object get ${object};`);
+  } else {
+    object = context.plan.importName("package:js/js_util.dart", "globalThis");
+  }
+  for (const segment of segments.slice(valid)) object = `${getProperty}<Object>(${object}, ${dartString(segment)})`;
+  sink.topLevel.push(`Object get ${name} => ${object};`);
+  return name;
+}
+
+function jsUtilSite(context: EmitContext, scope: EmitContext, indent: string, receiver: string): JsUtilSite {
+  return {
+    indent,
+    receiver,
+    scope,
+    getProperty: context.plan.importName("package:js/js_util.dart", "getProperty"),
+    setProperty: context.plan.importName("package:js/js_util.dart", "setProperty"),
+    callMethod: context.plan.importName("package:js/js_util.dart", "callMethod"),
+  };
+}
+
+/** A getter reading `binding`'s exact key; a list is converted to a typed one (`typedRead`). */
+function jsUtilGetter(
+  site: JsUtilSite,
+  name: string,
+  binding: IRBindingName,
+  type: IRType | undefined,
+  text: string,
+  doc: { jsDoc?: string },
+): string[] {
+  const call = (requested: string) =>
+    `${site.getProperty}<${requested}>(${site.receiver}, ${dartString(jsName(binding))})`;
+  // An enum member has no IR type, only the value type its members share: never a list.
+  const read = type ? typedRead(type, text, site.scope, call, new Set()) : { expression: call(text) };
+  const header = `${site.indent}${text} get ${name}`;
+  return [
+    ...docs(doc, site.indent),
+    ...("expression" in read
+      ? [`${header} => ${read.expression};`]
+      : [`${header} {`, ...read.statements.map((line) => `${site.indent}  ${line}`), `${site.indent}}`]),
+  ];
+}
+
+function jsUtilSetter(site: JsUtilSite, name: string, binding: IRBindingName, type: string, parameter: string): string {
+  return `${site.indent}set ${name}(${type} ${parameter}) => ${site.setProperty}(${site.receiver}, ${dartString(jsName(binding))}, ${parameter});`;
+}
+
+/**
+ * A method calling `method`'s exact key. Rest parameters are polyfilled as
+ * optional positionals (`E-31`); the arguments are collected in order and
+ * trailing unset optionals dropped, because JavaScript must see exactly the
+ * arguments given. The method has a body here, so an optional parameter must
+ * admit null.
+ */
+function jsUtilMethod(site: JsUtilSite, name: string, method: IRMethod): string[] {
+  const { indent } = site;
+  const inner = withTypeParams(site.scope, method.typeParams);
+  const returnType = emitType(method.returnType, inner);
+  const requiredParameters: string[] = [];
+  const optionalParameters: string[] = [];
+  const names: string[] = [];
+  for (const parameter of method.parameters) {
+    if (parameter.isRest) {
+      const element = restOf(parameter);
+      for (let index = 1; index <= REST_ARITY; index++) {
+        names.push(`${parameterName(parameter)}${index}`);
+        optionalParameters.push(`${nullableType(element, inner)} ${names[names.length - 1]}`);
+      }
+      continue;
+    }
+    names.push(parameterName(parameter));
+    if (parameter.isOptional || optionalParameters.length > 0) {
+      optionalParameters.push(`${nullableType(parameter.type, inner)} ${parameterName(parameter)}`);
+    } else {
+      requiredParameters.push(`${emitType(parameter.type, inner)} ${parameterName(parameter)}`);
+    }
+  }
+  const required = requiredParameters.length;
+  const parameters = [
+    ...(required > 0 ? [requiredParameters.join(", ")] : []),
+    ...(optionalParameters.length > 0 ? [`[${optionalParameters.join(", ")}]`] : []),
+  ].join(", ");
+  const signature = `${returnType} ${name}${emitTypeParams(method.typeParams, inner)}(${parameters})`;
+  const returns = method.returnType.kind === TypeKind.Void ? "" : "return ";
+  const call = (requested: string) => `${site.callMethod}<${requested}>(${site.receiver}, ${dartString(jsName(method))}, `;
+  const taken = new Set([...names, "args"]);
+  const lines = [...docs(method, indent)];
+  if (required === names.length) {
+    const read = typedRead(
+      method.returnType,
+      returnType,
+      inner,
+      (requested) => `${call(requested)}[${names.join(", ")}])`,
+      taken,
+    );
+    if ("expression" in read) lines.push(`${indent}${signature} => ${read.expression};`);
+    else lines.push(`${indent}${signature} {`, ...read.statements.map((line) => `${indent}  ${line}`), `${indent}}`);
+  } else {
+    const read = typedRead(method.returnType, returnType, inner, (requested) => `${call(requested)}args)`, taken);
+    lines.push(
+      `${indent}${signature} {`,
+      `${indent}  final args = <Object?>[${names.join(", ")}];`,
+      `${indent}  while (args.length > ${required} && args.last == null) {`,
+      `${indent}    args.removeLast();`,
+      `${indent}  }`,
+      ...("expression" in read
+        ? [`${indent}  ${returns}${read.expression};`]
+        : read.statements.map((line) => `${indent}  ${line}`)),
+      `${indent}}`,
+    );
+  }
+  return lines;
+}
+
+/**
  * A global declaration that adds members to a lib type the backend lowers to a
  * Dart SDK type, or to the generated `JSDate` for `Date` (HD-22, HD-23, HD-24):
  *
@@ -1692,29 +1926,9 @@ export function emitAugmentation(facet: SymbolFacet, context: EmitContext): Emit
         : context.plan.importName(mapped.library, mapped.name);
   const receiver = typeArguments.length > 0 ? `${sdkType}<${typeArguments.join(", ")}>` : sdkType;
 
-  const getProperty = context.plan.importName("package:js/js_util.dart", "getProperty");
-  const setProperty = context.plan.importName("package:js/js_util.dart", "setProperty");
-  const callMethod = context.plan.importName("package:js/js_util.dart", "callMethod");
-  const literal = (binding: IRBindingName) => dartString(jsName(binding));
+  const site = jsUtilSite(context, scope, "  ", "this");
 
   const body: string[] = [];
-  const getter = (binding: IRBindingName, type: IRType, text: string, doc: { jsDoc?: string }) => {
-    body.push(...docs(doc, "  "));
-    const read = typedRead(
-      type,
-      text,
-      scope,
-      (requested) => `${getProperty}<${requested}>(this, ${literal(binding)})`,
-      new Set(),
-    );
-    const header = `  ${text} get ${dartName(binding)}`;
-    if ("expression" in read) body.push(`${header} => ${read.expression};`);
-    else body.push(`${header} {`, ...read.statements.map((line) => `    ${line}`), "  }");
-  };
-  const setter = (binding: IRBindingName, type: string, parameter: string) => {
-    body.push(`  set ${dartName(binding)}(${type} ${parameter}) => ${setProperty}(this, ${literal(binding)}, ${parameter});`);
-  };
-
   const declaredByObject = (member: IRBindingName) => {
     if (!ofObject(member)) return false;
     unsupported(`member ${jsName(member)}, which every Dart object declares,`);
@@ -1731,8 +1945,8 @@ export function emitAugmentation(facet: SymbolFacet, context: EmitContext): Emit
     }
     if (declaredByObject(property)) continue;
     const type = propertyType(property, scope);
-    getter(property, property.type, type, property);
-    if (!property.isReadonly) setter(property, type, "value");
+    body.push(...jsUtilGetter(site, dartName(property), property, property.type, type, property));
+    if (!property.isReadonly) body.push(jsUtilSetter(site, dartName(property), property, type, "value"));
   }
   for (const accessor of declaration.getAccessors) {
     if (isComputed(accessor) || accessor.isStatic) {
@@ -1740,7 +1954,7 @@ export function emitAugmentation(facet: SymbolFacet, context: EmitContext): Emit
       continue;
     }
     if (declaredByObject(accessor)) continue;
-    getter(accessor, accessor.type, emitType(accessor.type, scope), accessor);
+    body.push(...jsUtilGetter(site, dartName(accessor), accessor, accessor.type, emitType(accessor.type, scope), accessor));
   }
   for (const accessor of declaration.setAccessors) {
     if (isComputed(accessor) || accessor.isStatic) {
@@ -1748,7 +1962,9 @@ export function emitAugmentation(facet: SymbolFacet, context: EmitContext): Emit
       continue;
     }
     if (declaredByObject(accessor)) continue;
-    setter(accessor, emitType(accessor.parameter.type, scope), parameterName(accessor.parameter));
+    body.push(
+      jsUtilSetter(site, dartName(accessor), accessor, emitType(accessor.parameter.type, scope), parameterName(accessor.parameter)),
+    );
   }
   for (const method of declaration.methods) {
     if (isComputed(method) || method.isStatic) {
@@ -1756,65 +1972,7 @@ export function emitAugmentation(facet: SymbolFacet, context: EmitContext): Emit
       continue;
     }
     if (declaredByObject(method)) continue;
-    const inner = withTypeParams(scope, method.typeParams);
-    const returnType = emitType(method.returnType, inner);
-    // Rest parameters are polyfilled as optional positionals (`E-31`); the
-    // arguments are collected in order and trailing unset optionals dropped,
-    // because JavaScript must see exactly the arguments given. The method has
-    // a body here, so an optional parameter must admit null.
-    const requiredParameters: string[] = [];
-    const optionalParameters: string[] = [];
-    const names: string[] = [];
-    for (const parameter of method.parameters) {
-      if (parameter.isRest) {
-        const element = restOf(parameter);
-        for (let index = 1; index <= REST_ARITY; index++) {
-          names.push(`${parameterName(parameter)}${index}`);
-          optionalParameters.push(`${nullableType(element, inner)} ${names[names.length - 1]}`);
-        }
-        continue;
-      }
-      names.push(parameterName(parameter));
-      if (parameter.isOptional || optionalParameters.length > 0) {
-        optionalParameters.push(`${nullableType(parameter.type, inner)} ${parameterName(parameter)}`);
-      } else {
-        requiredParameters.push(`${emitType(parameter.type, inner)} ${parameterName(parameter)}`);
-      }
-    }
-    const required = requiredParameters.length;
-    const parameters = [
-      ...(required > 0 ? [requiredParameters.join(", ")] : []),
-      ...(optionalParameters.length > 0 ? [`[${optionalParameters.join(", ")}]`] : []),
-    ].join(", ");
-    const signature = `${returnType} ${dartName(method)}${emitTypeParams(method.typeParams, inner)}(${parameters})`;
-    const returns = method.returnType.kind === TypeKind.Void ? "" : "return ";
-    const call = (requested: string) => `${callMethod}<${requested}>(this, ${literal(method)}, `;
-    const taken = new Set([...names, "args"]);
-    body.push(...docs(method, "  "));
-    if (required === names.length) {
-      const read = typedRead(
-        method.returnType,
-        returnType,
-        inner,
-        (requested) => `${call(requested)}[${names.join(", ")}])`,
-        taken,
-      );
-      if ("expression" in read) body.push(`  ${signature} => ${read.expression};`);
-      else body.push(`  ${signature} {`, ...read.statements.map((line) => `    ${line}`), "  }");
-    } else {
-      const read = typedRead(method.returnType, returnType, inner, (requested) => `${call(requested)}args)`, taken);
-      body.push(
-        `  ${signature} {`,
-        `    final args = <Object?>[${names.join(", ")}];`,
-        `    while (args.length > ${required} && args.last == null) {`,
-        `      args.removeLast();`,
-        `    }`,
-        ...("expression" in read
-          ? [`    ${returns}${read.expression};`]
-          : read.statements.map((line) => `    ${line}`)),
-        `  }`,
-      );
-    }
+    body.push(...jsUtilMethod(site, dartName(method), method));
   }
   if (declaration.kind === IRDeclKind.Class) {
     for (const constructor of declaration.constructors) {
@@ -1994,12 +2152,21 @@ export function emitEnum(facet: SymbolFacet, context: EmitContext): EmittedDecla
     };
   }
 
+  const owner: MemberSink = { body: [], extension: [], topLevel };
   for (const member of declaration.members) {
     if (isRenamed(member)) {
-      topLevel.push(
-        jsAnnotation(`${path}.${jsName(member)}`),
-        `external ${valueType} get ${name}_${dartName(member)};`,
-      );
+      if (isPathSegment(jsName(member))) {
+        topLevel.push(
+          jsAnnotation(`${path}.${jsName(member)}`),
+          `external ${valueType} get ${name}_${dartName(member)};`,
+        );
+        continue;
+      }
+      // A key that is not a path segment (`light-blue`, `16`, `a.b`): read through the enum object (HD-26).
+      const accessor = `${name}_${dartName(member)}`;
+      context.plan.declarePublic(accessor);
+      const site = jsUtilSite(context, context, "", ownerObject(owner, { ownerDartName: name, ownerJsPath: path, context }));
+      topLevel.push(...jsUtilGetter(site, accessor, member, undefined, valueType, {}));
       continue;
     }
     body.push(...docs(member, "  "), `  external static ${valueType} get ${dartName(member)};`);

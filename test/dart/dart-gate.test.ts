@@ -87,7 +87,13 @@ const GENERIC_CONSUMERS = "def_files/synthetic/generics/consumers";
 /** Text and URI legality (HG-5): hand-written consumers, negative consumers and the dart2js keys probe. */
 const TEXT = "def_files/synthetic/text";
 /** The census sets of the text package, which is analyzed on its own (see `runText`). */
-const TEXT_SETS = { hostile: "text_hostile", keys: "text_keys", consumers: "text_consumers" } as const;
+const TEXT_SETS = {
+  hostile: "text_hostile",
+  keys: "text_keys",
+  jsutil: "text_jsutil",
+  jsutil_root: "text_jsutil_root",
+  consumers: "text_consumers",
+} as const;
 
 const PUBSPEC = 'name: dc\nenvironment:\n  sdk: ">=3.0.0 <4.0.0"\ndependencies:\n  js: ^0.6.7\n';
 
@@ -194,9 +200,20 @@ describe.skipIf(!ENABLED)("Dart acceptance gate", () => {
       files: [resolve(`${TEXT}/runtime/probe.d.ts`)],
       outDir: join(text, "lib", "keys"),
     }).transpile();
+    // Keys package:js cannot express (HD-26): the same input bare and under a root, and a program for each.
+    for (const [dir, jsRoot] of [["jsutil", undefined], ["jsutil_root", "Root"]] as const) {
+      await new Transpiler({
+        files: [resolve(`${TEXT}/jsutil/probe.d.ts`)],
+        outDir: join(text, "lib", dir),
+        ...(jsRoot ? { jsRoot } : {}),
+      }).transpile();
+    }
     mkdirSync(join(text, "lib", "consumers"), { recursive: true });
     for (const file of fg.sync(`${TEXT}/consumers/*.dart`)) {
       copyFileSync(resolve(file), join(text, "lib", "consumers", file.split("/").pop()!));
+    }
+    for (const [file, copy] of [["main.dart", "jsutil_main.dart"], ["main_root.dart", "jsutil_main_root.dart"]]) {
+      copyFileSync(resolve(`${TEXT}/jsutil/${file}`), join(text, "lib", "consumers", copy));
     }
     writeFileSync(join(text, "lib", "consumers", "matrix_consumer.dart"), matrixProgram());
   }, 600_000);
@@ -302,6 +319,21 @@ describe.skipIf(!ENABLED)("Dart acceptance gate", () => {
     runText("dart", ["compile", "js", "-o", "keys_out.js", "web/keys_main.dart"]);
     writeFileSync(join(text, "keys_run.cjs"), 'require("./keys_probe.js");\nrequire("./keys_out.js");\n');
     expect(runText("node", ["keys_run.cjs"])).toBe(readFileSync(resolve(`${TEXT}/runtime/main.expected`), "utf8"));
+  }, 600_000);
+
+  test("dart2js binds the keys package:js cannot express through js_util", () => {
+    // HD-26: instance members whose key has a dot, a comma or is empty, and static and enum members whose key is
+    // not an identifier, are read, written and called against JavaScript with a decoy at the nested or misread
+    // path, bare and under `--js-root Root`; each program also shows that its writes landed on the exact keys.
+    copyFileSync(resolve(`${TEXT}/jsutil/probe.js`), join(text, "jsutil_probe.js"));
+    for (const [program, expected] of [
+      ["jsutil_main", "main.expected"],
+      ["jsutil_main_root", "main_root.expected"],
+    ]) {
+      runText("dart", ["compile", "js", "-o", `${program}_out.js`, `lib/consumers/${program}.dart`]);
+      writeFileSync(join(text, `${program}_run.cjs`), `require("./jsutil_probe.js");\nrequire("./${program}_out.js");\n`);
+      expect(runText("node", [`${program}_run.cjs`]), program).toBe(readFileSync(resolve(`${TEXT}/jsutil/${expected}`), "utf8"));
+    }
   }, 600_000);
 
   test("dart2js resolves every special file name", () => {

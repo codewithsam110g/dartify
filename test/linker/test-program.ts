@@ -75,12 +75,36 @@ export function jsPathsOf(dart: string): string[][] {
 }
 
 /**
- * No generated `@JS` string may contain a segment that is not a JavaScript
- * identifier name: dart2js compiles such a path into invalid JavaScript or
- * crashes on it.
+ * Every `@JS("…")` annotation of generated Dart, its string decoded, and whether
+ * it sits on a member (indented: an instance member of a class or an extension)
+ * or on a declaration (a path).
+ */
+export function jsAnnotations(dart: string): { value: string; member: boolean }[] {
+  return [...dart.matchAll(/^([ \t]*)@JS\(("(?:[^"\\]|\\[\s\S])*")\)/gm)].map((match) => ({
+    member: match[1].length > 0,
+    value: match[2]
+      .slice(1, -1)
+      .replace(/\\(u\{([0-9a-f]+)\}|[\s\S])/g, (_, escape: string, hex?: string) =>
+        hex ? String.fromCodePoint(parseInt(hex, 16)) : ({ n: "\n", r: "\r", t: "\t" } as Record<string, string>)[escape] ?? escape,
+      ),
+  }));
+}
+
+/**
+ * No generated `@JS` string may be one package:js or dart2js misreads (HD-26):
+ * - on a declaration it is a path, and every dotted segment must be a JavaScript
+ *   identifier name, or dart2js compiles invalid JavaScript or crashes on it;
+ * - on a member it is one key, taken whole: any string works except one with a
+ *   `.` (read as a nested path), a `,` (cut there) or the empty one (the Dart
+ *   name is read). Verified under dart2js for getters, setters and methods.
+ * Returns what offends.
  */
 export function invalidJsSegments(dart: string): string[] {
-  return jsPathsOf(dart)
-    .flat()
-    .filter((segment) => segment !== "" && !/^[A-Za-z_$][\w$]*$/.test(segment));
+  return jsAnnotations(dart).flatMap(({ value, member }) =>
+    member
+      ? value === "" || value.includes(".") || value.includes(",")
+        ? [value]
+        : []
+      : value.split(".").filter((segment) => segment !== "" && !/^[A-Za-z_$][\w$]*$/.test(segment)),
+  );
 }

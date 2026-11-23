@@ -18,7 +18,7 @@ each row.
 | ID | Finding | Severity | Verdict | Reach | Decision | Brief | Status |
 |----|---------|----------|---------|-------|----------|-------|--------|
 
-| `CA-01` | TypeScript `Date` is bound as Dart `DateTime`, which silently produces wrong values under dart2js | high | Agree | R | HD-02 | HG-4 | Open |
+| `CA-01` | TypeScript `Date` is bound as Dart `DateTime`, which silently produces wrong values under dart2js | high | Agree | R | HD-02, HD-24 | HG-4 | Open |
 | `CA-02` | Watch mode diverges from a cold build when a module file's `declare global` declarations change | medium | Agree | R | — | HG-7 | Open |
 | `CA-03` | Barrel re-exports are silently lost or renamed: import-then-export, `export * as ns`, and `export { A as B }` | medium | Agree | R | HD-18, HD-19 | HG-3 | Fixed (HG-3) |
 | `CA-04` | Members named like dart:core `Object` members produce analyzer errors (INVALID_OVERRIDE) | medium | Agree | R | — | HG-6 | Open |
@@ -62,7 +62,7 @@ each row.
 | `DAR-009` | Dependent generic defaults resolve against the caller binder | medium | Agree | R | — | HG-4 | Open |
 | `DAR-010` | Nullable generic aliases discard their explicit type arguments | medium | Agree | R | — | HG-4 | Open |
 | `DAR-011` | Hoisted object literals lose enclosing generic parameters | medium | Agree | R | — | HG-4 | Open |
-| `DAR-012` | JavaScript Date is exposed as Dart DateTime without conversion | high | Duplicate | R | HD-02 | HG-4 | Duplicate of CA-01 |
+| `DAR-012` | JavaScript Date is exposed as Dart DateTime without conversion | high | Duplicate | R | HD-02, HD-24 | HG-4 | Duplicate of CA-01 |
 | `DAR-013` | Quoted member names keep TypeScript escape text instead of the decoded key | medium | Agree | R | — | HG-5 | Open |
 | `DAR-014` | Sibling Dart imports embed raw filenames as unescaped URIs | medium | Duplicate | M | — | HG-5 | Duplicate of CA-11 (union: adds `#`) |
 | `DAR-015` | Assertion signatures are emitted as boolean-returning functions | medium | Agree | R | — | HG-4 | Open |

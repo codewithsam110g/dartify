@@ -18,7 +18,7 @@ implements the decision and may not reopen it without a superseding HD.
 - **Decision:** The gate keeps its own decisions, register and briefs in `docs/hardening/`; the baseline commit is recorded in names, not as a git tag. Imported audits keep **documents only**: reproducers, probes, evidence scripts and logs of the two `17e8aa9` audits were untracked at D3 adoption and stay in the git-ignored `/audit/` (and in git history up to `c46a128`); each HG fix turns its reproducer into a test.
 
 ### HD-02: TS Date binds to a generated JS-interop Date class
-- **Status:** Accepted
+- **Status:** Refined by HD-24
 - **Scope:** area: types
 - **Date:** 2026-11-05
 - **Decision:** **TS `Date` binds to a generated JS-interop class for the JavaScript `Date`** (core members such as `getTime()`, `toISOString()`, plus `toDateTime()` and a `fromDateTime()` factory), never to Dart `DateTime` (`CA-01` = `DAR-012`). js_facade_gen maps `'Date': 'DateTime'` (`lib/dart_libraries_for_browser_types.ts:955`), which only worked under Dartium's automatic `dart:js` conversion; `package:js` under dart2js has never converted `Date` (dart-lang/sdk #14443, #25886, #28329), and `dart:js_interop` forbids `DateTime` in external signatures, so the same shape carries to v2. A deliberate departure from js_facade_gen under D-31, recorded in the conformance ledger if a case covers it. The class name and member set are settled in the HG-4 brief.
@@ -177,3 +177,10 @@ implements the decision and may not reopen it without a superseding HD.
 - **Supersedes:** HD-22 (refines it; the reason is in the Decision line above)
 - **Ref:** HD-22, D-10, D-14
 
+
+### HD-24: The JavaScript Date binding is a generated `JSDate`
+- **Status:** Accepted
+- **Scope:** area: types
+- **Date:** 2026-11-23
+- **Decision:** **Refines HD-02: TS `Date` lowers to a generated `package:js` class `JSDate`** bound to the global `Date` (`@JS("Date")`), agreed 2026-11-23 for the HG-4 brief. Its text is fixed: `external factory JSDate(num millisecondsSinceEpoch)` (one required argument, because an optional or omitted one can reach JavaScript as `new Date(undefined)`, an Invalid Date); `factory JSDate.fromDateTime(DateTime value)` (millisecond precision; a static method instead if `package:js` rejects a non-external factory); `external num getTime()`; `external String toISOString()`; and an extension `JSDateToDateTime` with `DateTime toDateTime({bool isUtc = false})`, which throws a `StateError` naming the invalid date when `getTime()` is NaN. Nothing more: the rest of the ES `Date` surface is reached by converting to `DateTime`, or by the user augmenting `interface Date`. The name `JSDate` (not `Date`) follows `JSBigInt`, says at every use site that the value is a JavaScript object rather than a `DateTime`, matches `dart:js_interop`'s naming for v2, and avoids a user's own `Date`; the Dart 3.13 SDK declares no `Date` or `JSDate` and no native `Date` class (checked 2026-11-23). It is emitted once per program by the existing support mechanism (`E-40`, as `Promise`): in the shared support library for multi-library output, re-exported by every library that uses it, and inline with a collision-free name in single-library output; the shared support library stays one fixed text, whatever the libraries use. A user's augmentation of `interface Date` becomes `extension DateAugment on JSDate` under HD-23's rules (members through `js_util`; constructor and static members, the `DateConstructor` side, each get `AUGMENTATION_MEMBER_UNSUPPORTED`), which closes the `Date` half of `RS-19`. A departure from js_facade_gen (`DateTime`) under D-31: every `DateTime` in existing output becomes `JSDate`, which the `0.5.0` upgrade notes (`CA-24`) must state. Proof is runtime (D-14): the dart2js probe reads a JavaScript `Date`, converts both ways, checks `instanceof Date` in JavaScript, the invalid-date error and an augmented member.
+- **Ref:** HD-02, HD-23, D-14, D-31

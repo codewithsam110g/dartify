@@ -39,8 +39,8 @@ export interface EmitContext {
   currentFQN?: string;
   /** Where export routes put each declaration at runtime (HD-17). */
   routes?: RoutePlan;
-  /** Binds the declaration at exactly this path (a public name's second binding, HD-18). */
-  pathOverride?: string;
+  /** Binds the declaration at exactly this path, as segments (a public name's second binding, HD-18). */
+  segmentsOverride?: readonly string[];
 }
 
 /** A use of a name from the shared support library, if there is one. */

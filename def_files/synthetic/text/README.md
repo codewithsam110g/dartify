@@ -25,6 +25,16 @@ written by hand:
   `--js-root Root`) read, write and call every form, and `main.expected` / `main_root.expected`
   also show where each write landed.
 
+- `jsroutes/` is the dart2js probe for export routes `package:js` cannot express (HD-27): `probe.d.ts`,
+  `barrel.d.ts` and `cross.d.ts` export functions, variables, classes (with subclasses in the same and
+  another library, a private-constructor one among them), a generic class, an enum, an interface with a value
+  companion and a namespace under names that are not identifiers (`export { f as "simple-alias" }`, a dotted
+  `"sum.dot"`), and an alias of an alias through the barrel. `probe.js` has the objects each route reaches
+  with a decoy at every misreading (`Root.simple - alias`, the nested `Root.sum.dot`, the local name);
+  `main.dart` and `main_root.dart` call every form against the library generated bare and under
+  `--js-root Root` (the same program except that a class reached through `js_util` has `D_s`, not `D.s`),
+  and `main.expected` / `main_root.expected` also show where each write landed.
+
 `pnpm test:dart` runs all of it in a second Dart package with its own `HOME` (see
 `test/dart/dart-gate.test.ts`): the Dart 3.13 analysis server crashes (`Duplicate reference key:
 loadLibrary`) when two files in a package are named `a b.dart` and `a%20b.dart`, and has crashed
@@ -35,3 +45,10 @@ A key `package:js` cannot express is read through `js_util` (HD-26): `package:js
 as the nested path `o["a"]["b"]`, so a dotted key (`"a.b"`, `1.50`) would bind the wrong property;
 it cuts a key at a comma and reads the Dart name for the empty key; and dart2js crashes compiling a
 static or enum binding whose path has a segment that is not an identifier (`E.light-blue`, `E.16`).
+
+An export route `package:js` cannot express is read through `js_util` too (HD-27): `Root.simple-alias` is
+compiled by dart2js to `self.Root.simple - alias` for a function or a variable and crashes it for a class
+(`new #.Root.d-alias(#)`), and a dotted export name (`"sum.dot"`) would bind the nested path. A function or
+variable is called or read on the longest valid prefix of its route by key; a class keeps an `@JS` annotation
+only to type it, constructs through `callConstructor` and has its statics as accessors; Dart wants a
+generative constructor behind a subclass's own, so a class built from factories keeps one that is never called.

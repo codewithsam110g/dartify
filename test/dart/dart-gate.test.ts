@@ -89,9 +89,12 @@ const TEXT = "def_files/synthetic/text";
 /** The census sets of the text package, which is analyzed on its own (see `runText`). */
 const TEXT_SETS = {
   hostile: "text_hostile",
+  hostile_root: "text_hostile_root",
   keys: "text_keys",
   jsutil: "text_jsutil",
   jsutil_root: "text_jsutil_root",
+  jsroutes: "text_jsroutes",
+  jsroutes_root: "text_jsroutes_root",
   consumers: "text_consumers",
 } as const;
 
@@ -196,6 +199,13 @@ describe.skipIf(!ENABLED)("Dart acceptance gate", () => {
       files: Object.keys(hostile).map((name) => join(sources, name)),
       outDir: join(text, "lib", "hostile"),
     }).transpile();
+    // The same fixture under a root: its hostile export aliases are routes `package:js` cannot express (HD-27),
+    // so they are bound through js_util with the alias as a Dart string.
+    await new Transpiler({
+      files: Object.keys(hostile).map((name) => join(sources, name)),
+      outDir: join(text, "lib", "hostile_root"),
+      jsRoot: "Root",
+    }).transpile();
     await new Transpiler({
       files: [resolve(`${TEXT}/runtime/probe.d.ts`)],
       outDir: join(text, "lib", "keys"),
@@ -208,12 +218,23 @@ describe.skipIf(!ENABLED)("Dart acceptance gate", () => {
         ...(jsRoot ? { jsRoot } : {}),
       }).transpile();
     }
+    // Export routes package:js cannot express (HD-27): three libraries, bare and under a root, and a program for each.
+    for (const [dir, jsRoot] of [["jsroutes", undefined], ["jsroutes_root", "Root"]] as const) {
+      await new Transpiler({
+        files: ["probe", "barrel", "cross"].map((file) => resolve(`${TEXT}/jsroutes/${file}.d.ts`)),
+        outDir: join(text, "lib", dir),
+        ...(jsRoot ? { jsRoot } : {}),
+      }).transpile();
+    }
     mkdirSync(join(text, "lib", "consumers"), { recursive: true });
     for (const file of fg.sync(`${TEXT}/consumers/*.dart`)) {
       copyFileSync(resolve(file), join(text, "lib", "consumers", file.split("/").pop()!));
     }
     for (const [file, copy] of [["main.dart", "jsutil_main.dart"], ["main_root.dart", "jsutil_main_root.dart"]]) {
       copyFileSync(resolve(`${TEXT}/jsutil/${file}`), join(text, "lib", "consumers", copy));
+    }
+    for (const [file, copy] of [["main.dart", "jsroutes_main.dart"], ["main_root.dart", "jsroutes_main_root.dart"]]) {
+      copyFileSync(resolve(`${TEXT}/jsroutes/${file}`), join(text, "lib", "consumers", copy));
     }
     writeFileSync(join(text, "lib", "consumers", "matrix_consumer.dart"), matrixProgram());
   }, 600_000);
@@ -333,6 +354,22 @@ describe.skipIf(!ENABLED)("Dart acceptance gate", () => {
       runText("dart", ["compile", "js", "-o", `${program}_out.js`, `lib/consumers/${program}.dart`]);
       writeFileSync(join(text, `${program}_run.cjs`), `require("./jsutil_probe.js");\nrequire("./${program}_out.js");\n`);
       expect(runText("node", [`${program}_run.cjs`]), program).toBe(readFileSync(resolve(`${TEXT}/jsutil/${expected}`), "utf8"));
+    }
+  }, 600_000);
+
+  test("dart2js reaches the export routes package:js cannot express through js_util", () => {
+    // HD-27: a function, variable, class, enum, interface and namespace exported under a name that is not an
+    // identifier (`Root.simple-alias`), a dotted export name (`"sum.dot"`, one key, not a nested path), a
+    // subclass of such a class in the same and in another library, and an alias of an alias through a barrel,
+    // called against JavaScript with a decoy at every misreading of the route; bare and under `--js-root Root`.
+    copyFileSync(resolve(`${TEXT}/jsroutes/probe.js`), join(text, "jsroutes_probe.js"));
+    for (const [program, expected] of [
+      ["jsroutes_main", "main.expected"],
+      ["jsroutes_main_root", "main_root.expected"],
+    ]) {
+      runText("dart", ["compile", "js", "-o", `${program}_out.js`, `lib/consumers/${program}.dart`]);
+      writeFileSync(join(text, `${program}_run.cjs`), `require("./jsroutes_probe.js");\nrequire("./${program}_out.js");\n`);
+      expect(runText("node", [`${program}_run.cjs`]), program).toBe(readFileSync(resolve(`${TEXT}/jsroutes/${expected}`), "utf8"));
     }
   }, 600_000);
 

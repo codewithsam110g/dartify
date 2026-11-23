@@ -352,19 +352,15 @@ describe("every generated @JS string is one package:js and dart2js read as writt
     });
   });
 
-  test("under --js-root the same holds for every member; what is left is a top-level value routed by a public name", async () => {
+  test("under --js-root the same holds everywhere: no `@JS` string holds a non-identifier segment, routes included (HD-27)", async () => {
     await withTestProgram(hostileFiles(), { jsRoot: "Root" }, ({ dart: output }) => {
-      for (const [file, text] of output) {
-        const invalid = [...new Set(invalidJsSegments(text))];
-        if (file !== "main.d.ts") {
-          expect(invalid, file).toEqual([]);
-          continue;
-        }
-        // `export { f as "alias…" }` under a root binds the function at `Root.<alias>`. The alias is the
-        // export plan's public name, not a member key: HD-26 does not cover it (reported, not fixed).
-        expect(invalid.every((segment) => segment.startsWith("alias") || segment === "simple-alias"), invalid.join(" | ")).toBe(true);
-        expect(invalid.length).toBe(2);
-      }
+      for (const [file, text] of output) expect(invalidJsSegments(text), file).toEqual([]);
+      // Not vacuous: the fixture exports a function and a value under names that are not identifiers, which
+      // used to bind `@JS("Root.<alias>")` and now read the key from `Root` through js_util.
+      const main = output.get("main.d.ts")!;
+      expect(main).toContain('num get exportedValue => getProperty<num>(_exportedValue$object, "simple-alias");');
+      expect(main).toMatch(/void exported\(\) => callMethod<void>\(_exported\$object, "alias/);
+      expect(main).not.toMatch(/@JS\("Root\.(?:simple-)?alias/);
     });
   });
 });

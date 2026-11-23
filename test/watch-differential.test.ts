@@ -45,8 +45,11 @@ interface Edit {
   apply: (text: string) => string;
   /** Files the edit creates (they become part of the program via imports). */
   creates?: Record<string, string>;
-  /** What the Dart output (every library, joined) must now say, besides equalling a cold build. */
-  check?: (dart: string) => void;
+  /**
+   * What the Dart output (every library, joined) must now say, besides equalling a cold build; the root the
+   * run generated under is given where there is one.
+   */
+  check?: (dart: string, jsRoot?: string) => void;
 }
 
 const replace = (from: string | RegExp, to: string) => (text: string) => {
@@ -209,6 +212,28 @@ const EXPORT_EDITS: Edit[] = [
   { name: "exports: an import is exported (import, then export)", file: "barrel.d.ts", apply: (text) => `import { Level } from "./base";\n${text}export { Level as Tier };\n` },
   { name: "exports: a declaration is exported only under an alias", file: "other.d.ts", apply: (text) => `${text}declare function secret(): void;\nexport { secret as revealed };\n` },
   { name: "exports: that alias is renamed", file: "other.d.ts", apply: replace("secret as revealed", "secret as shown") },
+  // A name `package:js` cannot express as a path (HD-27): a route a root makes into `Root.se-cret`. The function
+  // and its second binding both move to js_util under a root, and back; bare, nothing changes.
+  {
+    name: "exports: the alias becomes a quoted name that is not an identifier",
+    file: "other.d.ts",
+    apply: replace("secret as shown", 'secret as "se-cret"'),
+    check: (dart, jsRoot) => {
+      if (!jsRoot) return;
+      expect(dart).toContain('callMethod<void>(_secret$object, "se-cret", [])');
+      expect(dart).toContain('callMethod<void>(_JS$se_cret$object, "se-cret", [])');
+      expect(dart).not.toContain(`@JS("${jsRoot}.se-cret")`);
+    },
+  },
+  {
+    name: "exports: the quoted name is an identifier again",
+    file: "other.d.ts",
+    apply: replace('secret as "se-cret"', "secret as shown"),
+    check: (dart, jsRoot) => {
+      expect(dart).not.toContain("se-cret");
+      if (jsRoot) expect(dart).toContain(`@JS("${jsRoot}.shown")`);
+    },
+  },
   { name: "exports: a namespace re-export is added", file: "barrel.d.ts", apply: (text) => `${text}export * as inner from "./other";\n` },
   { name: "exports: the namespace re-export is removed", file: "barrel.d.ts", apply: replace('export * as inner from "./other";\n', "") },
   { name: "exports: the renamed re-export is removed", file: "barrel.d.ts", apply: replace('export { unbox as aaUnboxed } from "./derived";\n', "") },
@@ -277,7 +302,9 @@ describe("watch mode equals a cold compilation after every edit", () => {
       const path = join(root, edit.file);
       writeFileSync(path, edit.apply(readFileSync(path, "utf8")));
       const changed = [path, ...Object.keys(edit.creates ?? {}).map((name) => join(root, name))];
-      await expectEquivalent(await session.build(changed), files, outDir, edit.name, jsRoot);
+      const build = await session.build(changed);
+      await expectEquivalent(build, files, outDir, edit.name, jsRoot);
+      edit.check?.([...build.files.values()].map((file) => file.content).join("\n"), jsRoot);
     }
   }
 

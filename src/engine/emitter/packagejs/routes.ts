@@ -19,13 +19,18 @@ import { BackendDiagnostic } from "../backend";
  * because one library's path depends on another file's export list.
  */
 export interface RoutePlan {
-  /** The path export routes decide for a declaration, when a rooted one exists. */
-  routed(fqn: string): string | undefined;
+  /**
+   * The path export routes decide for a declaration, when a rooted one exists,
+   * as its segments: an export name is one segment whatever characters it holds
+   * (`"a.b"` is the key `a.b`, not the path `a` then `b`), and HD-27 reads them
+   * apart where a joined string could not.
+   */
+  routed(fqn: string): readonly string[] | undefined;
   /**
    * The path under which `entry` exports a declaration as `name`: where a
    * public name's own binding points (HD-18).
    */
-  routedAs(fqn: string, entry: string, name: string): string | undefined;
+  routedAs(fqn: string, entry: string, name: string): readonly string[] | undefined;
   /** A declaration needing a runtime path that no input exports. */
   isMissing(fqn: string): boolean;
   /** Path conflicts, attributed to the library of the first declaration involved. */
@@ -75,7 +80,7 @@ export function planRoutes(program: LinkedProgram, jsRoot: string | undefined): 
   const rootOf = (entry: string): string | undefined =>
     isAmbientModuleId(entry) ? jsRoot : umdRootOf(program, entry) ?? jsRoot;
 
-  const routed = new Map<string, string>();
+  const routed = new Map<string, readonly string[]>();
   const missing = new Set<string>();
   const owners = new Map<string, Set<string>>();
   const files = new Map<string, FilePlan>();
@@ -89,15 +94,17 @@ export function planRoutes(program: LinkedProgram, jsRoot: string | undefined): 
     const symbol = group[0];
     if (!symbol || !needsRuntimePath(symbol)) continue;
     const exportedAt = (program.moduleExports.routes.get(fqn) ?? []).filter((route) => !route.typeOnly);
+    // A root is a dotted path (`--js-root a.b`); an export name is one key.
     const candidates = exportedAt.flatMap((route) => {
       const root = rootOf(route.entry);
-      return root ? [[root, ...route.path].join(".")] : [];
+      return root ? [[...root.split("."), ...route.path]] : [];
     });
     const file = sourceFileOfFQN(fqn);
     if (candidates.length > 0) {
       routed.set(fqn, candidates[0]);
-      plan(file).paths.push([fqn, candidates[0]]);
-      for (const path of candidates) {
+      plan(file).paths.push([fqn, JSON.stringify(candidates[0])]);
+      for (const segments of candidates) {
+        const path = segments.join(".");
         let set = owners.get(path);
         if (!set) owners.set(path, (set = new Set()));
         set.add(fqn);
@@ -139,7 +146,7 @@ export function planRoutes(program: LinkedProgram, jsRoot: string | undefined): 
       const route = (program.moduleExports.routes.get(fqn) ?? []).find(
         (each) => each.entry === entry && !each.typeOnly && each.path[0] === name,
       );
-      return root && route ? [root, ...route.path].join(".") : undefined;
+      return root && route ? [...root.split("."), ...route.path] : undefined;
     },
     isMissing: (fqn) => missing.has(fqn),
     conflictsOf: (file) => files.get(file)?.conflicts ?? [],

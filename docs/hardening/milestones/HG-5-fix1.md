@@ -1,6 +1,6 @@
 # HG-5 fix1 brief: keys package:js cannot express
 
-**Status:** Done (2026-11-23)
+**Status:** Done (2026-11-23, merged into `refactor/orchestration` with HG-5)
 **Implementer:** continues the HG-5 agent (SendMessage); the planner may hand it to a fresh `implementer`.
 **Branch:** `hg-5`, in its existing worktree (`.claude/worktrees/hg-5`), after the planner merges this brief in.
 **Decisions:** D-09, D-14, D-16, D-27, HD-22, HD-23, **HD-26** (agreed for this round). Read HD-26, HD-22 and HD-23 in

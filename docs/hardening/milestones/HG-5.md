@@ -1,6 +1,6 @@
 # HG-5 brief: text and URI legality
 
-**Status:** In progress (main round done 2026-11-23; fix1 for HD-26)
+**Status:** Done (2026-11-23, merged into `refactor/orchestration`)
 **Implementer:** a fresh `implementer` (agent default).
 **Branch:** `hg-5`, in a worktree the planner creates from `refactor/orchestration`.
 **Decisions:** D-09, D-11, D-14, D-16, D-25, D-26, D-27. No new decision: each item below follows from these and from
@@ -104,3 +104,6 @@ fixture set, the 90 conformance cases and the 1,714 stress outputs on base and h
 ## History
 - Main round done 2026-11-23 (implementer report; checkpoint commit on `hg-5`). Gate: suite 728/20, S2 2/2, S3 2/2,
   S4 54/54, S5 3/3, Dart 11/11, incremental 11/11, e2e 3/3, build, stress 1,715 files. No existing output changed.
+- fix1 ([brief](HG-5-fix1.md), HD-26): keys package:js cannot express bound through `js_util` (`PLN-006`, `PLN-007`).
+- fix2 ([brief](HG-5-fix2.md), HD-27): export routes with non-identifier segments through `js_util` (`PLN-009`).
+- Approved by the user and merged 2026-11-23 (`/d3-merge HG-5`); registers updated in the merge commit.

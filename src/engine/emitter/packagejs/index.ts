@@ -445,6 +445,9 @@ function declareTopLevel(plan: Pick<LibraryPlan, "declare">, emitted: string): v
     /^extension ([A-Za-z_$][\w$]*)/,
     /^external .*\bget ([A-Za-z_$][\w$]*);$/,
     /^external set ([A-Za-z_$][\w$]*)\(/,
+    // A getter or setter with a body, written at column 0 (HD-26, HD-27): `T get n =>`, `T get n {`, `set n(T v) =>`.
+    /^(?!abstract\b)[A-Za-z_$][^()]*\sget ([A-Za-z_$][\w$]*)\s*(?:=>|\{)/,
+    /^set ([A-Za-z_$][\w$]*)\(.*\)\s*(?:=>|\{)/,
   ];
   for (const pattern of patterns) {
     const match = line.match(pattern);
@@ -453,11 +456,12 @@ function declareTopLevel(plan: Pick<LibraryPlan, "declare">, emitted: string): v
       return;
     }
   }
-  if (line.startsWith("external ")) {
-    // `external <type> name<T>(...)`: the identifier before the parameter list
-    // at bracket depth zero.
+  // `external <type> name<T>(...)`, or a function with a body (HD-26, HD-27) at column 0
+  // (`T name<U>(…) =>`, `T name(…) {`): the identifier before the parameter list at bracket depth zero.
+  const external = line.startsWith("external ");
+  if (external || (/^[A-Za-z_$]/.test(line) && /=>|\{\s*$/.test(line))) {
     let depth = 0;
-    for (let i = "external ".length; i < line.length; i++) {
+    for (let i = external ? "external ".length : 0; i < line.length; i++) {
       const char = line[i];
       if (char === "<") depth++;
       else if (char === ">") depth--;

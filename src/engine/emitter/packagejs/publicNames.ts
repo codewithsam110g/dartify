@@ -5,7 +5,7 @@ import { IRDeclKind } from "@ir/declaration";
 import { IRTypeParam } from "@ir/signature";
 import { legalDartName } from "@engine/semantic/keywords";
 import { BackendDiagnostic, LibraryInput } from "../backend";
-import { emitFunction, emitVariable, jsPath } from "./declarations";
+import { emitFunction, emitVariable, jsSegments } from "./declarations";
 import { siblingUri } from "./library";
 import { ProgramIndex } from "./program";
 import { commentLines, dartString } from "./text";
@@ -236,7 +236,7 @@ function aliasFor(
     const scoped: EmitContext = {
       ...context,
       currentFQN: fqn,
-      pathOverride: own ?? jsPath(facet, { ...context, currentFQN: fqn }),
+      segmentsOverride: own ?? jsSegments(facet, { ...context, currentFQN: fqn }),
     };
     const emitted = kind === IRDeclKind.Function ? emitFunction(renamed, scoped) : emitVariable(renamed, scoped);
     return [...doc, ...emitted.lines.filter((line) => !line.startsWith("///"))];

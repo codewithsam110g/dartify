@@ -1,6 +1,6 @@
 # HG-5 fix2 brief: export routes package:js cannot express
 
-**Status:** Approved (2026-11-23)
+**Status:** Done (2026-11-23, merged into `refactor/orchestration` with HG-5)
 **Implementer:** a fresh `implementer` (effort: high).
 **Branch:** `hg-5`, in its existing worktree (`.claude/worktrees/hg-5`), after the planner merges this brief in.
 **Decisions:** D-14, D-16, D-27, HD-17, HD-18, HD-26, **HD-27** (agreed for this round). Read HD-17, HD-26 and HD-27 in
@@ -44,4 +44,26 @@ ones.
 
 ## Planner rulings
 
+**Review (2026-11-23).** Planner reran `tsc` (clean), `pnpm test` (826/22) and `pnpm test:dart` (13/13), read the source
+diff (5 files, +316/−84) and the trigger from the built CLI (`num f() => callMethod<num>(_f$object, "simple-alias", [])`
+with `@JS("Root")` for the owner). The implementer generated 6,102 files (22 program sets bare, under `Root` and under
+`THREE`, the 90 conformance cases, all 1,716 earlier def_files) on both trees: no byte differs.
+- Accepted: F1–F4 as built; routes carry segments so a key `"sum.dot"` and the path `sum`→`dot` stay distinct; a class
+  built from factories keeps a private, never-called `external Name._();` so subclasses compile.
+- Deviations accepted: enums, interfaces with a value companion and namespace members under such a route get the same
+  treatment (the brief's Outcome, "no `@JS` string anywhere", covers them); `declareTopLevel` registers bodied
+  functions; fix1's `args` parameter clash fixed in `jsUtilMethod`; counts in `process.md` re-measured by the planner at
+  merge.
+- The brief said "dart2js crash" for every form: only the class form crashes; functions and variables compile and fail
+  at run time (`ReferenceError`, `SyntaxError`). Corrected here; the defect stands.
+- Proposal 1 (keep such statics and enum members inside the class as `static` `js_util` members, so bare and rooted
+  output have the same API; verified to compile under dart2js): a superseding decision, not taken in this round.
+  Registered as `RS-24` for the user.
+- Issue: a class whose only constructor is private, extending a class whose constructors take arguments, fails analysis
+  (`no_default_super_constructor`), present at baseline: registered as `PLN-010` for HG-6.
+- Planner findings: none.
+
 ## History
+
+- Done 2026-11-23 by a fresh implementer (high). Gate: suite 826/22, S2 2/2, S3 2/2, S4 54/54, S5 3/3, Dart 13/13,
+  incremental 11/11, e2e 3/3, build, stress passed.

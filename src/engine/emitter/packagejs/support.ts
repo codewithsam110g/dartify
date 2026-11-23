@@ -11,12 +11,69 @@ import { dartString } from "./text";
  */
 export const SUPPORT_FILE_NAME = "dartify_support.dart";
 
-/** Names a library re-exports when it uses `name` from the support library. */
-export function supportExports(name: string): string[] {
-  return name === "Promise" ? ["Promise", "PromiseToFuture"] : [name];
+/** The extension's name for a `JSDate` class allocated as `name`. */
+export function jsDateExtensionName(name: string): string {
+  return `${name}ToDateTime`;
 }
 
-export const SUPPORT_PUBLIC_NAMES = ["JSBigInt", "Promise", "PromiseToFuture"];
+/** The extension that converts a `JSDate` to a `DateTime` (HD-24), as the shared library names it. */
+export const JS_DATE_EXTENSION = jsDateExtensionName("JSDate");
+
+/** Names a library re-exports when it uses `name` from the support library. */
+export function supportExports(name: string): string[] {
+  switch (name) {
+    case "Promise":
+      return ["Promise", "PromiseToFuture"];
+    case "JSDate":
+      return ["JSDate", JS_DATE_EXTENSION];
+    default:
+      return [name];
+  }
+}
+
+export const SUPPORT_PUBLIC_NAMES = ["JSBigInt", "JSDate", JS_DATE_EXTENSION, "Promise", "PromiseToFuture"];
+
+/**
+ * The JavaScript `Date` binding (HD-24), one fixed text: the shared support
+ * library and the inline form of a single library differ only in the names.
+ * `StateError`, `DateTime`, `num`, `String` and `bool` are dart:core names no
+ * declaration may take (`DART_BACKEND_RESERVED_NAMES`), so nothing a user
+ * declares captures them here.
+ *
+ * The factory `fromDateTime` is not external, which `package:js` accepts on an
+ * interop class (checked under dart2js by the runtime probe). `JSDate` takes
+ * exactly one argument: an optional or omitted one could reach JavaScript as
+ * `new Date(undefined)`, an Invalid Date.
+ */
+export function renderJSDate(name: string, extension: string): string[] {
+  return [
+    "/// A JavaScript `Date`. Dart's `DateTime` is a different object: convert with",
+    "/// `toDateTime()`, and to a `JSDate` with `JSDate.fromDateTime`.",
+    `@JS(${dartString("Date")})`,
+    `class ${name} {`,
+    "  /// The date `millisecondsSinceEpoch` after 1970-01-01T00:00:00Z.",
+    `  external factory ${name}(num millisecondsSinceEpoch);`,
+    "",
+    "  /// The JavaScript `Date` of the same instant, to the millisecond.",
+    `  factory ${name}.fromDateTime(DateTime value) => ${name}(value.millisecondsSinceEpoch);`,
+    "",
+    "  external num getTime();",
+    "  external String toISOString();",
+    "}",
+    "",
+    `extension ${extension} on ${name} {`,
+    "  /// This instant as a `DateTime` (local time unless `isUtc`). Throws a `StateError`",
+    "  /// for an Invalid Date, which has no instant.",
+    "  DateTime toDateTime({bool isUtc = false}) {",
+    "    final time = getTime();",
+    "    if (time.isNaN) {",
+    "      throw StateError('Cannot convert an invalid JavaScript Date to a DateTime: $this');",
+    "    }",
+    "    return DateTime.fromMillisecondsSinceEpoch(time.toInt(), isUtc: isUtc);",
+    "  }",
+    "}",
+  ];
+}
 
 export function renderSupportLibrary(): string {
   return [
@@ -39,6 +96,8 @@ export function renderSupportLibrary(): string {
     "extension PromiseToFuture<T> on Promise<T> {",
     "  Future<T> toFuture() => promiseToFuture<T>(this);",
     "}",
+    "",
+    ...renderJSDate("JSDate", JS_DATE_EXTENSION),
     "",
   ].join("\n");
 }

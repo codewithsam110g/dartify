@@ -33,6 +33,14 @@
     "globals_split": {
       "INFO DEPRECATED_MEMBER_USE": 1
     },
-    "consumers": {}
+    "runtime_shared": {},
+    "dates_inline": {},
+    "dates_shared": {},
+    "dates_augment": {},
+    "construction": {},
+    "generics": {},
+    "generics_augment": {},
+    "consumers": {},
+    "generic_consumers": {}
   }
 }

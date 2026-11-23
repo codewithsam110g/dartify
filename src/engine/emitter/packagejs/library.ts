@@ -44,6 +44,7 @@ const CORE_NAMES = new Set([
   "Symbol",
   "Error",
   "Exception",
+  "StateError",
   "RegExp",
   "Duration",
   "Pattern",
@@ -64,6 +65,12 @@ export interface SupportDeclaration {
   base: string;
   /** Renders the complete declaration given its allocated name. */
   render: (name: string) => string[];
+  /**
+   * Other top-level names `render` declares, derived from the allocated name
+   * (`JSDate` also declares `JSDateToDateTime`): the allocated name is only
+   * free when these are too.
+   */
+  companions?: (name: string) => string[];
   /** Whether a use of this name admits null without a `?`. */
   dynamicLike: boolean;
 }
@@ -240,27 +247,36 @@ export class LibraryPlan {
       groups.set(declaration.base, group);
     });
     const used = new Set<string>();
+    // A name is free when neither it nor anything its declaration derives
+    // from it is taken, here or by an earlier support.
+    const free = (index: number, candidate: string) =>
+      [candidate, ...(this.supports[index].companions?.(candidate) ?? [])].every(
+        (name) => !used.has(name) && !taken(name),
+      );
+    const claim = (index: number, name: string) => {
+      names[index] = name;
+      used.add(name);
+      for (const companion of this.supports[index].companions?.(name) ?? []) used.add(companion);
+    };
     for (const base of [...groups.keys()].sort()) {
       const members = groups
         .get(base)!
         .sort((a, b) => this.supports[a].key.localeCompare(this.supports[b].key));
-      if (members.length === 1 && !taken(base) && !used.has(base)) {
-        names[members[0]] = base;
-        used.add(base);
+      if (members.length === 1 && free(members[0], base)) {
+        claim(members[0], base);
         continue;
       }
       for (const index of members) {
         let length = 6;
         let candidate = `${base}_${stableHash(this.supports[index].key, length)}`;
-        while ((used.has(candidate) || taken(candidate)) && length < 8) {
+        while (!free(index, candidate) && length < 8) {
           length++;
           candidate = `${base}_${stableHash(this.supports[index].key, length)}`;
         }
-        for (let n = 2; used.has(candidate) || taken(candidate); n++) {
+        for (let n = 2; !free(index, candidate); n++) {
           candidate = `${base}_${stableHash(this.supports[index].key, 8)}_${n}`;
         }
-        names[index] = candidate;
-        used.add(candidate);
+        claim(index, candidate);
       }
     }
     return names;

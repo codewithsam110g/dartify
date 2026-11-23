@@ -3,8 +3,10 @@ import { IRHostTypeIdentity, IRType, TypeKind } from "@ir/type";
 import { IRTypeAlias } from "@ir/typealias";
 import { BROWSER_TYPES } from "./browserTypes";
 import { LibraryPlan, isSupportToken, supportBase } from "./library";
-import { ProgramIndex } from "./program";
+import { ProgramIndex, TypeTarget } from "./program";
 import type { RoutePlan } from "./routes";
+import { jsDateExtensionName, renderJSDate } from "./support";
+import { typedefCycle } from "./typedefs";
 import { codeSpan, dartString } from "./text";
 
 /**
@@ -47,6 +49,38 @@ function sharedName(context: EmitContext, name: string): string | undefined {
   return context.plan.siblingName(context.shared.path, name);
 }
 
+/**
+ * The Dart text of every type parameter of a generic declaration instantiated
+ * with `args`, in the declaration's own environment.
+ *
+ * A written argument is emitted in the caller's context. A missing one takes the
+ * parameter's default, and a default is written in the *declaration's*
+ * environment: `U = T` in `Pair<T, U = T>` names the `T` of `Pair`, which by then
+ * stands for the argument written for it. Emitting it in the caller's context
+ * instead would read whatever `T` the caller happens to have, or none
+ * (`Pair<string>` inside `f<T>` is `Pair<String, String>`, not `Pair<String, T>`).
+ * The environment holds only the declaration's own earlier parameters: a default
+ * can name nothing else that is lexical.
+ */
+function instantiate(
+  typeParams: readonly IRTypeParam[],
+  args: readonly IRType[] | undefined,
+  argContext: EmitContext,
+): { texts: string[]; scope: ReadonlyMap<string, string> } {
+  const scope = new Map<string, string>();
+  const texts = typeParams.map((parameter, index) => {
+    const arg = args?.[index];
+    const text = arg
+      ? emit(arg, argContext).text
+      : parameter.default
+        ? emit(parameter.default, { ...argContext, scope: new Map(scope) }).text
+        : "dynamic";
+    scope.set(parameter.name, text);
+    return text;
+  });
+  return { texts, scope };
+}
+
 /** A context whose scope substitutes `typeParams` with emitted `args`. */
 export function withSubstitution(
   context: EmitContext,
@@ -56,10 +90,7 @@ export function withSubstitution(
 ): EmitContext {
   if (!typeParams || typeParams.length === 0) return context;
   const scope = new Map(context.scope);
-  typeParams.forEach((parameter, index) => {
-    const arg = args?.[index] ?? parameter.default;
-    scope.set(parameter.name, arg ? emit(arg, argContext).text : "dynamic");
-  });
+  for (const [name, text] of instantiate(typeParams, args, argContext).scope) scope.set(name, text);
   return { ...context, scope };
 }
 
@@ -407,12 +438,16 @@ function reference(type: IRType, context: EmitContext): Emitted {
           ? context.plan.siblingName(context.outputPath, target.dartName)
           : target.dartName;
     const args = padTypeArguments(type.genericArgs ?? [], target.typeParams, context);
-    const aliasNullable =
-      target.facet.ir.kind === "typeAlias" &&
-      irAdmitsNull((target.facet.ir as IRTypeAlias).type, context, new Set([target.fqn]));
+    const lowering =
+      target.facet.ir.kind === "typeAlias"
+        ? aliasLowering(target, context, new Set([target.fqn]))
+        : undefined;
     // A `dynamic` alias ignores its arguments, and instantiating one with a
-    // generic function's own type parameter crashes the Dart 3.13 analyzer.
-    if (aliasNullable) return { text: name, admitsNull: true };
+    // generic function's own type parameter crashes the Dart 3.13 analyzer
+    // (D-23). An alias that is only nullable (`type Maybe<T> = T | null`) is a
+    // real type: it keeps its arguments and, already admitting null, takes no `?`.
+    if (lowering?.dynamicLike) return { text: name, admitsNull: true };
+    if (lowering?.admitsNull) return { text: `${name}${args}`, admitsNull: true };
     return nullable(plain(`${name}${args}`), type.isNullable);
   }
 
@@ -433,15 +468,59 @@ function reference(type: IRType, context: EmitContext): Emitted {
   );
 }
 
+/** What a type alias's right-hand side lowers to, as far as its use sites care. */
+interface AliasLowering {
+  /** Already admits null (`dynamic`, `String?`, a degradation): a use site adds no `?`. */
+  admitsNull: boolean;
+  /**
+   * Lowers to `dynamic` (or `void`, `Null`), alone or as a named degradation:
+   * arguments mean nothing to it. Decided by what the alias is, never by whether
+   * it admits null: `T | null` is representable and keeps its arguments.
+   */
+  dynamicLike: boolean;
+}
+
+const OPAQUE: AliasLowering = { admitsNull: true, dynamicLike: true };
+const CLEAR: AliasLowering = { admitsNull: false, dynamicLike: false };
+
 /**
- * Whether a type alias's right-hand side lowers to something that already
- * admits null (`dynamic`, a nullable type, a degradation). Decided on the IR so
- * that asking does not register imports or support declarations. A bound
- * naming such an alias is kept as a comment; `T extends <dynamic alias>`
- * crashes the Dart 3.13 analyzer.
+ * The lowering of the alias `target` names. Decided on the IR so that asking
+ * does not register imports or support declarations, and in the alias's own
+ * environment: a bare name in its right-hand side is lexical when the alias
+ * declares that type parameter, whatever scope the asking use site has.
  */
-function irAdmitsNull(type: IRType, context: EmitContext, seen: Set<string>): boolean {
-  if (type.isNullable) return true;
+function aliasLowering(
+  target: Extract<TypeTarget, { kind: "type" }>,
+  context: EmitContext,
+  seen: Set<string>,
+): AliasLowering {
+  // A typedef that refers back to itself is emitted as `dynamic` (Dart rejects the
+  // cycle), whatever its right-hand side says: a recursive function alias too.
+  if (typedefCycle(target.facet, context)) return OPAQUE;
+  return irLowering(
+    (target.facet.ir as IRTypeAlias).type,
+    context,
+    seen,
+    new Set(target.typeParams.map((parameter) => parameter.name)),
+  );
+}
+
+function irLowering(
+  type: IRType,
+  context: EmitContext,
+  seen: Set<string>,
+  lexical: ReadonlySet<string>,
+): AliasLowering {
+  const inner = irLoweringOf(type, context, seen, lexical);
+  return { admitsNull: type.isNullable || inner.admitsNull, dynamicLike: inner.dynamicLike };
+}
+
+function irLoweringOf(
+  type: IRType,
+  context: EmitContext,
+  seen: Set<string>,
+  lexical: ReadonlySet<string>,
+): AliasLowering {
   switch (type.kind) {
     case TypeKind.Any:
     case TypeKind.Unknown:
@@ -449,29 +528,41 @@ function irAdmitsNull(type: IRType, context: EmitContext, seen: Set<string>): bo
     case TypeKind.Null:
     case TypeKind.Undefined:
     case TypeKind.Unsupported:
-      return true;
+      return OPAQUE;
     case TypeKind.Union: {
-      const members = (type.unionTypes ?? []).filter((member) => member.kind !== TypeKind.Void);
-      if ((type.unionTypes ?? []).some((member) => member.kind === TypeKind.Void)) return true;
-      if (members.some((member) => irAdmitsNull(member, context, seen))) return true;
-      const kinds = new Set(members.map((member) => scalarKind(member) ?? JSON.stringify(member.reference?.resolvedFQN ?? member.originalText)));
-      return kinds.size > 1;
+      const all = type.unionTypes ?? [];
+      const members = all.filter((member) => member.kind !== TypeKind.Void);
+      if (members.length === 0) return OPAQUE;
+      const lowerings = members.map((member) => irLowering(member, context, seen, lexical));
+      const admitsNull = all.length > members.length || lowerings.some((lowering) => lowering.admitsNull);
+      const kinds = new Set(
+        members.map(
+          (member) => scalarKind(member) ?? JSON.stringify(member.reference?.resolvedFQN ?? member.originalText),
+        ),
+      );
+      // A union of lists is their least upper bound, a real `List` (`unionShape`).
+      if (kinds.size > 1 && members.every((member) => arrayElement(member))) return { admitsNull, dynamicLike: false };
+      // Several distinct members are a named degradation; one is that member.
+      if (kinds.size > 1) return OPAQUE;
+      return { admitsNull, dynamicLike: lowerings[0].dynamicLike };
     }
     case TypeKind.TypeReference: {
       const fqn = type.reference?.resolvedFQN;
       if (!fqn) {
-        if (type.host) return false;
-        return !context.scope.has(type.name);
+        if (type.host || lexical.has(type.name)) return CLEAR;
+        // An unresolved reference lowers to a `dynamic` typedef.
+        return OPAQUE;
       }
       const target = context.index.typeTarget(fqn);
-      if (!target) return context.index.augmentedHost(fqn) === undefined;
-      if (target.kind !== "type" || target.facet.ir.kind !== "typeAlias") return false;
-      if (seen.has(fqn)) return true;
+      if (!target) return context.index.augmentedHost(fqn) === undefined ? OPAQUE : CLEAR;
+      if (target.kind !== "type" || target.facet.ir.kind !== "typeAlias") return CLEAR;
+      // A recursive alias is a `dynamic` typedef.
+      if (seen.has(fqn)) return OPAQUE;
       seen.add(fqn);
-      return irAdmitsNull((target.facet.ir as IRTypeAlias).type, context, seen);
+      return aliasLowering(target, context, seen);
     }
     default:
-      return false;
+      return CLEAR;
   }
 }
 
@@ -494,23 +585,19 @@ function scalarKind(type: IRType): string | undefined {
 /**
  * Applies TypeScript default type arguments, which Dart cannot declare, at
  * the use site (`E-03` policy): a reference written with fewer arguments has
- * its missing trailing arguments filled from the target's defaults, or
- * `dynamic` when it has none; surplus arguments are dropped. A reference
- * written with none stays raw, so Dart instantiates it to bounds rather than
- * pinning a default that may violate another declaration's bound.
+ * its missing trailing arguments filled from the target's defaults, written in
+ * the target's environment (`instantiate`), or `dynamic` when it has none;
+ * surplus arguments are dropped. A reference written with none stays raw, so
+ * Dart instantiates it to bounds rather than pinning a default that may
+ * violate another declaration's bound.
  */
 function padTypeArguments(
   args: readonly IRType[],
   typeParams: readonly IRTypeParam[],
   context: EmitContext,
 ): string {
-  if (typeParams.length === 0) return "";
-  const emitted = typeParams.map((parameter, index) => {
-    const arg = args[index] ?? parameter.default;
-    return arg ? emit(arg, context).text : "dynamic";
-  });
-  if (args.length === 0) return "";
-  return `<${emitted.join(", ")}>`;
+  if (typeParams.length === 0 || args.length === 0) return "";
+  return `<${instantiate(typeParams, args, context).texts.join(", ")}>`;
 }
 
 /** A type that lowers to a Dart `List`, with the context its element is emitted in. */
@@ -611,40 +698,41 @@ interface CoreType {
   name: string;
   /** How many leading TypeScript type parameters are the Dart type's own type arguments. */
   typeArgs: number;
-  /**
-   * Whether a Dart value of this type is the JavaScript value itself, so that
-   * `js_util` reaches the lib type's members through it. A Dart `DateTime` is
-   * not a JavaScript `Date`: an extension on it would compile and then throw.
-   */
-  jsBacked: boolean;
 }
 
 /**
  * The TypeScript lib types the core lowering maps to a Dart core type. Both
  * the lowering of a reference (`host`) and the question of whether an
  * augmentation extends an SDK type (`sdkMapping`) read this one table. Not in
- * it: `Promise`/`PromiseLike` (a per-library generated class, not an SDK type)
- * and `Partial`/`Required`/`Readonly`/`NonNullable` (lib type aliases, which an
+ * it: `Promise`/`PromiseLike` and `Date` (generated per-program classes, not
+ * SDK types: `promiseSupport`, `dateSupport`) and
+ * `Partial`/`Required`/`Readonly`/`NonNullable` (lib type aliases, which an
  * interface cannot augment).
  */
 const CORE_TYPES: ReadonlyMap<string, CoreType> = new Map([
-  ["Array", { name: "List", typeArgs: 1, jsBacked: true }],
-  ["ReadonlyArray", { name: "List", typeArgs: 1, jsBacked: true }],
-  ["Date", { name: "DateTime", typeArgs: 0, jsBacked: false }],
-  ["Boolean", { name: "bool", typeArgs: 0, jsBacked: true }],
-  ["Number", { name: "num", typeArgs: 0, jsBacked: true }],
-  ["String", { name: "String", typeArgs: 0, jsBacked: true }],
-  ["Object", { name: "Object", typeArgs: 0, jsBacked: true }],
-  ["Function", { name: "Function", typeArgs: 0, jsBacked: true }],
+  ["Array", { name: "List", typeArgs: 1 }],
+  ["ReadonlyArray", { name: "List", typeArgs: 1 }],
+  ["Boolean", { name: "bool", typeArgs: 0 }],
+  ["Number", { name: "num", typeArgs: 0 }],
+  ["String", { name: "String", typeArgs: 0 }],
+  ["Object", { name: "Object", typeArgs: 0 }],
+  ["Function", { name: "Function", typeArgs: 0 }],
 ]);
 
-/** The Dart SDK type a host (lib) type is lowered to, from either table (HD-23). */
+/**
+ * The library name of a type the backend generates instead of taking from the
+ * Dart SDK. A JavaScript `Date` is a generated `JSDate` (HD-24): a Dart
+ * `DateTime` is not the JavaScript object, so it can neither carry a `Date`
+ * across the interop boundary nor have `js_util` reach its members.
+ */
+export const GENERATED_LIBRARY = "dartify:generated";
+
+/** The Dart type a host (lib) type is lowered to, from the tables (HD-23, HD-24). */
 export interface SdkMapping {
   library: string;
   name: string;
   /** See `CoreType.typeArgs`; platform classes are never generic in Dart. */
   typeArgs: number;
-  jsBacked: boolean;
 }
 
 /** Whether a host identity maps to a Dart SDK platform class. */
@@ -659,10 +747,11 @@ export function isPlatformType(identity: IRHostTypeIdentity): boolean {
  */
 export function sdkMapping(identity: IRHostTypeIdentity): SdkMapping | undefined {
   if (identity.family !== "typescript") return undefined;
+  if (identity.qualifiedName === "Date") return { library: GENERATED_LIBRARY, name: "JSDate", typeArgs: 0 };
   const coreType = CORE_TYPES.get(identity.qualifiedName);
   if (coreType) return { library: "dart:core", ...coreType };
   const platform = platformMapping(identity);
-  return platform ? { ...platform, typeArgs: 0, jsBacked: true } : undefined;
+  return platform ? { ...platform, typeArgs: 0 } : undefined;
 }
 
 export function platformMapping(
@@ -692,6 +781,8 @@ function host(type: IRType, identity: IRHostTypeIdentity, context: EmitContext):
       return nullable(plain(`${core(coreType.name, context)}${written}`), type.isNullable);
     }
     switch (identity.qualifiedName) {
+      case "Date":
+        return nullable(plain(dateSupport(context)), type.isNullable);
       case "Promise":
       case "PromiseLike":
         return nullable(plain(`${promiseSupport(context)}<${arg(0)}>`), type.isNullable);
@@ -726,6 +817,25 @@ function host(type: IRType, identity: IRHostTypeIdentity, context: EmitContext):
   );
 }
 
+/**
+ * The `JSDate` interop class for the JavaScript `Date` (HD-24): the shared
+ * support library's in a multi-library run, otherwise one stated in this
+ * library under a name nothing in it takes. Every lowering of the lib `Date`
+ * (a plain, nullable, list, union, generic or alias use, and the receiver of
+ * its augmentation) comes through here.
+ */
+export function dateSupport(context: EmitContext): string {
+  const shared = sharedName(context, "JSDate");
+  if (shared) return shared;
+  return context.plan.support({
+    key: "host:Date",
+    base: "JSDate",
+    dynamicLike: false,
+    companions: (name) => [jsDateExtensionName(name)],
+    render: (name) => renderJSDate(name, jsDateExtensionName(name)),
+  });
+}
+
 /** The per-library `Promise<T>` interop class (js_facade_gen §2.16). */
 function promiseSupport(context: EmitContext): string {
   const shared = sharedName(context, "Promise");
@@ -746,6 +856,29 @@ function promiseSupport(context: EmitContext): string {
       `extension ${name}ToFuture<T> on ${name}<T> {`,
       `  Future<T> toFuture() => ${promiseToFuture}<T>(this);`,
       "}",
+    ],
+  });
+}
+
+/**
+ * The named, documented `dynamic` typedef for a type parameter of a construct
+ * signature that no type parameter of the class stands for (HD-25). Dart
+ * constructors cannot be generic. The unresolved-reference fallback would call it
+ * a missing type, which it is not: it is a lexical parameter of the signature.
+ */
+export function constructorTypeParameter(
+  context: EmitContext,
+  owner: string,
+  ownerKey: string,
+  parameter: string,
+): string {
+  return context.plan.support({
+    key: `constructor-type-parameter:${ownerKey}.${parameter}`,
+    base: supportBase("", `${owner} constructor ${parameter}`),
+    dynamicLike: true,
+    render: (name) => [
+      `/// Type parameter ${codeSpan(parameter)} of a TypeScript construct signature of ${codeSpan(owner)}: a Dart constructor cannot declare type parameters, and the signature's return type does not tie it to one of the class's.`,
+      `typedef ${name} = dynamic;`,
     ],
   });
 }

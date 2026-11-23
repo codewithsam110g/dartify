@@ -81,6 +81,46 @@ const EDITS: Edit[] = [
   { name: "globals: edit the script file", file: "script.d.ts", apply: replace("  x: number;\n", "  x: number;\n  y: string;\n") },
   { name: "locations: shift every line of a file", file: "derived.d.ts", apply: (text) => `\n\n// moved\n\n${text}` },
   { name: "inheritance: edit the grandchild", file: "grand.d.ts", apply: replace("play(): void;", "play(speed: number): void;") },
+  // Generic type environments: what a subclass inherits is written through its heritage.
+  {
+    name: "generics: this and a hoisted literal over the class parameter reach the subclasses",
+    file: "base.d.ts",
+    apply: replace("  feed(food: T, extra?: string): void;\n", "  feed(food: T, extra?: string): void;\n  self(): this;\n  wrap(x: { held: T }): { held: T };\n"),
+  },
+  { name: "generics: an inherited constructor follows the superclass's parameters", file: "base.d.ts", apply: replace("  constructor(name: string);\n", "  constructor(name: string, seed?: T);\n") },
+  { name: "generics: a raw heritage takes the default for the inherited constructor", file: "derived.d.ts", apply: replace("extends Animal<Shape>", "extends Animal") },
+  { name: "generics: the heritage argument is back", file: "derived.d.ts", apply: replace("extends Animal {", "extends Animal<Shape> {") },
+  {
+    name: "generics: a nullable alias and a function using it",
+    file: "base.d.ts",
+    apply: (text) => `${text}\nexport type Maybe<T> = T | null;\nexport declare function maybe(x: Maybe<string>): Maybe<number>;\n`,
+  },
+  { name: "generics: the alias becomes dynamic and drops its arguments", file: "base.d.ts", apply: replace("export type Maybe<T> = T | null;", "export type Maybe<T> = any;") },
+  { name: "generics: a default now names an earlier parameter", file: "base.d.ts", apply: replace("export type Pair<A, B = A> =", "export type Pair<A, B = A[]> =") },
+  // A function alias gains `| null`, and a generic construct signature maps to its class (or stops doing so).
+  {
+    name: "generics: a function alias and a use of it",
+    file: "base.d.ts",
+    apply: (text) => `${text}\nexport type Handler<T> = (x: T) => void;\nexport declare function handle(h: Handler<string>): void;\n`,
+  },
+  {
+    name: "generics: the function alias becomes nullable",
+    file: "base.d.ts",
+    apply: replace("export type Handler<T> = (x: T) => void;", "export type Handler<T> = ((x: T) => void) | null;"),
+  },
+  {
+    name: "generics: a generic construct signature on a class",
+    file: "base.d.ts",
+    apply: (text) =>
+      `${text}\nexport interface Holder<T> {\n  v: T;\n}\nexport declare var Holder: {\n  new <U>(x: U): Holder<U>;\n};\n`,
+  },
+  {
+    name: "generics: a subclass inherits it through its heritage",
+    file: "derived.d.ts",
+    apply: (text) =>
+      `${text.replace("import { Animal,", "import { Animal, Holder,")}\nexport declare class HolderKid extends Holder<string> {}\n`,
+  },
+  { name: "generics: its return type no longer ties the parameter", file: "base.d.ts", apply: replace("new <U>(x: U): Holder<U>;", "new <U>(x: U): Holder<U[]>;") },
   {
     name: "files: import a new file",
     file: "derived.d.ts",
@@ -452,6 +492,111 @@ describe("watch mode equals a cold compilation after every edit", () => {
       step.run();
       const build = await session.build(step.touched.map((name) => join(root, name)));
       await expectEquivalent(build, files, outDir, step.name);
+    }
+  }, 120_000);
+
+  /**
+   * The JavaScript Date is a `JSDate` in the shared support library (HD-24). A
+   * library that starts or stops using it changes its own imports and exports
+   * and nothing else, but whether the support file exists at all depends on
+   * every library: it stays while any library uses a support name, and goes with
+   * the last one. Edits add a Date use to a program that already uses support,
+   * remove uses one by one, and remove the last (the single-library to
+   * shared-support transition, which the file count decides, is not exercised).
+   */
+  test("support library edits: a Date use added to a program that already uses support, and the last one removed", async () => {
+    const root = mkdtempSync(join(tmpdir(), "dartify-differential-date-"));
+    roots.push(root);
+    const files = [join(root, "*.d.ts")];
+    const outDir = join(root, "out");
+    const write = (name: string, text: string) => writeFileSync(join(root, name), text);
+    const edit = (name: string, apply: (text: string) => string) =>
+      write(name, apply(readFileSync(join(root, name), "utf8")));
+    write("a.d.ts", "export declare function load(): Promise<string>;\n");
+    write("b.d.ts", "export declare function plain(): number;\n");
+    const session = new WatchSession({ files, outDir });
+
+    // `support`: whether the shared support library exists after the edit.
+    const edits: { name: string; run: () => void; touched: string[]; support: boolean }[] = [
+      {
+        name: "a Date use is added to a library of a program that already uses support (Promise)",
+        run: () => edit("b.d.ts", (text) => `${text}export declare function when(): Date;\n`),
+        touched: ["b.d.ts"],
+        support: true,
+      },
+      {
+        name: "the Promise use is removed: the support library stays for the Date use",
+        run: () => write("a.d.ts", "export declare function load(): string;\n"),
+        touched: ["a.d.ts"],
+        support: true,
+      },
+      {
+        name: "a second library uses Date, nullable",
+        run: () => edit("a.d.ts", (text) => `${text}export declare function maybe(): Date | null;\n`),
+        touched: ["a.d.ts"],
+        support: true,
+      },
+      {
+        name: "the first library stops using Date: the second still does",
+        run: () => write("b.d.ts", "export declare function plain(): number;\n"),
+        touched: ["b.d.ts"],
+        support: true,
+      },
+      {
+        name: "the last Date use is removed: no library uses support, the support file goes",
+        run: () => write("a.d.ts", "export declare function load(): string;\n"),
+        touched: ["a.d.ts"],
+        support: false,
+      },
+      {
+        name: "a Date use comes back: the support file is back",
+        run: () => edit("b.d.ts", (text) => `${text}export declare function when(): Date[];\n`),
+        touched: ["b.d.ts"],
+        support: true,
+      },
+      {
+        name: "a script file augments Date: one extension on JSDate, imported from the support library",
+        run: () => write("c.d.ts", "interface Date {\n  shifted(): Date;\n}\ndeclare function nextDay(d: Date): Date;\n"),
+        touched: ["c.d.ts"],
+        support: true,
+      },
+      {
+        name: "a member is added to the augmentation",
+        run: () => edit("c.d.ts", replace("  shifted(): Date;\n", "  shifted(): Date;\n  readonly epochDays: number;\n")),
+        touched: ["c.d.ts"],
+        support: true,
+      },
+      {
+        name: "the Date use in the module is removed: the augmentation alone keeps the support file",
+        run: () => write("b.d.ts", "export declare function plain(): number;\n"),
+        touched: ["b.d.ts"],
+        support: true,
+      },
+      {
+        name: "the augmentation is removed: nothing uses support",
+        run: () => write("c.d.ts", "declare function nextDay(d: number): number;\n"),
+        touched: ["c.d.ts"],
+        support: false,
+      },
+      {
+        name: "a library declares its own JSDate while another uses Date",
+        run: () => {
+          write("c.d.ts", "export declare class JSDate { label: string }\nexport declare function mine(d: Date): JSDate;\n");
+          edit("a.d.ts", (text) => `${text}export declare function stamp(): Date;\n`);
+        },
+        touched: ["c.d.ts", "a.d.ts"],
+        support: true,
+      },
+      { name: "identical rewrite", run: () => edit("c.d.ts", (text) => text), touched: ["c.d.ts"], support: true },
+    ];
+
+    await expectEquivalent(await session.build(), files, outDir, "initial build");
+    for (const step of edits) {
+      step.run();
+      const build = await session.build(step.touched.map((name) => join(root, name)));
+      await expectEquivalent(build, files, outDir, step.name);
+      const hasSupport = [...build.files.keys()].some((path) => path.endsWith("dartify_support.dart"));
+      expect(hasSupport, `${step.name}: support library present`).toBe(step.support);
     }
   }, 120_000);
 

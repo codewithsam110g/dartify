@@ -36,17 +36,20 @@ export function handleTypeOperator(
 }
 
 /**
- * `x is T` — a type predicate in return position.
+ * A type predicate in return position.
  *
- * The function returns a boolean at runtime; the predicate is a compile-time
- * narrowing hint with no Dart counterpart. `js_facade_gen` §6.6 emits `bool`
- * with the predicate in a trailing comment, so `bool` is the established
- * representation, and `originalText` keeps the narrowing readable.
+ * - `x is T`, `this is T`: the function returns a boolean at runtime; the
+ *   predicate is a compile-time narrowing hint with no Dart counterpart.
+ *   `js_facade_gen` §6.6 emits `bool` with the predicate in a trailing comment,
+ *   so `bool` is the established representation, and `originalText` keeps the
+ *   narrowing readable.
+ * - `asserts x`, `asserts x is T`, `asserts this is T`: the function returns
+ *   `undefined` when the assertion holds and throws when it does not. Calling
+ *   it a `bool` hands callers a value JavaScript never returns, through a
+ *   non-nullable Dart type, so it is `void`; the narrowing stays in
+ *   `originalText`.
  */
-export function handleTypePredicate(): IRType {
-  return {
-    kind: TypeKind.Boolean,
-    name: TypeKind.Boolean,
-    isNullable: false,
-  };
+export function handleTypePredicate(node: ts.TypePredicateNode): IRType {
+  const kind = node.hasAssertsModifier() ? TypeKind.Void : TypeKind.Boolean;
+  return { kind, name: kind, isNullable: false };
 }

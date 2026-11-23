@@ -25,7 +25,15 @@ const UNORDERED_ARRAY_KEYS = new Set([
   "unionTypes",
 ]);
 
-/** Stable semantic key for a hoisted anonymous interface. */
+/**
+ * Stable semantic key for a hoisted anonymous interface.
+ *
+ * Binder-sensitive: the type parameters it is generic over (their names and
+ * bounds) are part of the key, so `{ value: T }` under `f<T>` and under
+ * `type Box<T>` is one shape only because both close over a `T` the same way,
+ * and `{ value: U }` or a `T` with another bound is another. Sharing one
+ * declaration is sound exactly then: every use passes its own arguments.
+ */
 export function anonymousShapeKey(declaration: IRDeclarationUnion): string {
   return JSON.stringify(canonicalValue(declaration, undefined, true));
 }

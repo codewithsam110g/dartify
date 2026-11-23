@@ -493,7 +493,7 @@ function synthesizeClass(
     ...(target.hostAugmentation
       ? { hostAugmentation: structuredClone(target.hostAugmentation) }
       : {}),
-    constructors: shape.constructSignatures.map(withoutReturnType),
+    constructors: shape.constructSignatures.map(asConstructor),
     properties: [
       ...structuredClone(target.properties),
       ...shape.properties
@@ -522,11 +522,14 @@ function synthesizeClass(
   );
 }
 
-function withoutReturnType(
-  signature: IRConstructSignature,
-): IRConstructSignature {
+/**
+ * A class constructor has no return type. A signature with type parameters of its
+ * own keeps it: the return type is what ties those parameters to the class's, and
+ * the backend cannot map them without it (HD-25).
+ */
+function asConstructor(signature: IRConstructSignature): IRConstructSignature {
   const clone = structuredClone(signature);
-  delete clone.returnType;
+  if (clone.typeParams.length === 0) delete clone.returnType;
   return clone;
 }
 

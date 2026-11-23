@@ -20,7 +20,7 @@ describe("union normalisation (T-12)", () => {
   });
 
   test("nullability survives the unwrap", () => {
-    expect(emitType(parseType(createTypeNode("Date | undefined")))).toBe("DateTime?");
+    expect(emitType(parseType(createTypeNode("Date | undefined")))).toBe("JSDate?");
     expect(emitType(parseType(createTypeNode("string[] | null")))).toBe(
       "List<String>?",
     );
@@ -72,8 +72,8 @@ describe("nullable dynamic in its commented form (E-17)", () => {
   });
 
   test("representable types still get their ?", () => {
-    expect(emitType(parseType(createTypeNode("Date | null")))).toBe("DateTime?");
-    expect(emitType(parseType(createTypeNode("(Date | Date) | null")))).toBe("DateTime?");
+    expect(emitType(parseType(createTypeNode("Date | null")))).toBe("JSDate?");
+    expect(emitType(parseType(createTypeNode("(Date | Date) | null")))).toBe("JSDate?");
   });
 });
 
@@ -151,7 +151,8 @@ describe("intersections reach the output (T-09)", () => {
     ["Foo & Bar & Baz", "Foo /* Foo&Bar&Baz */"],
     // Unresolved `Foo` degrades to a `dynamic` typedef, so it takes no `?`.
     ["(Foo & Bar) | null", "Foo /* Foo&Bar */"],
-    ["(Date & Bar) | null", "DateTime? /* DateTime&Bar */"],
+    // `JSDate` is a support declaration, so the comment keeps the TypeScript spelling.
+    ["(Date & Bar) | null", "JSDate? /* Date&Bar */"],
   ])("%s -> %s", (source, expected) => {
     expect(emitType(parseType(createTypeNode(source)))).toBe(expected);
   });

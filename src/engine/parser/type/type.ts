@@ -223,9 +223,9 @@ export class TypeParser {
         result = handleTypeOperator(typeNode as ts.TypeOperatorTypeNode, depth, context);
         break;
 
-      // x is T → bool (js_facade_gen §6.6)
+      // x is T → bool (js_facade_gen §6.6); asserts x [is T] → void
       case ts.SyntaxKind.TypePredicate:
-        result = handleTypePredicate();
+        result = handleTypePredicate(typeNode as ts.TypePredicateNode);
         break;
 
       // typeof x → whatever the checker says x is, when that is a primitive

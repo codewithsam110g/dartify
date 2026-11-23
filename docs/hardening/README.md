@@ -54,8 +54,8 @@ done, a fresh, clean audit checks the fixes against [findings.md](findings.md).
 
 Agreed with the user on 2026-11-05 (D-30) and confirmed at the D3 2.3.0 upgrade on 2026-11-23: **every row of
 [findings.md](findings.md)** — the 48 distinct defects of the two release audits, their duplicates, `T-11` and the two
-`VFY` findings. Nothing is Deferred or Accepted. On 2026-11-23, 19 were fixed (HG-1 to HG-3 and `CA-33`) and 31 Open,
-all in briefs HG-4 to HG-8. The risks and suggestions `RS-NN` in [../issues.md](../issues.md) are not register rows and
+`VFY` findings, plus the `PLN` defects found during the gate. Nothing is Deferred or Accepted. After HG-4 (2026-11-23), 32
+rows are fixed (HG-1 to HG-4 and `CA-33`) and 24 Open, all in briefs HG-5 to HG-8. The risks and suggestions `RS-NN` in [../issues.md](../issues.md) are not register rows and
 not in the fix set; the planner proposes a triage of them to the user before the closing audit (fix before `1.0.0`,
 or record as a known limitation).
 
@@ -76,9 +76,9 @@ or record as a known limitation).
 | HG-1 | Toolchain and CI first, so every later fix is tested on the final toolchain | CA-19, CA-20, CA-17, CA-18, VFY-001, VFY-002 | HD-08, HD-12 | Done 2026-11-05 — [brief](milestones/HG-1.md) (fix1: D-32) |
 | HG-2 | Input boundary and CLI reporting (high: DAR-001) | DAR-001, DAR-002, CA-14, CA-09, CA-08, CA-13, CA-30, DAR-023 | HD-04, HD-13, HD-14, HD-15, HD-16 | Done 2026-11-06 — [brief](milestones/HG-2.md) |
 | HG-3 | Module and export identity (high: DAR-003) | DAR-003, CA-03, CA-06, CA-07 | HD-05, HD-06, HD-17–HD-23 | Done 2026-11-09 — [brief](milestones/HG-3.md) (fix1: HD-23) — [brief](milestones/HG-3.md) |
-| HG-4 | Type and class fidelity (high: CA-01) | CA-01, DAR-009, DAR-010, DAR-011, DAR-021, DAR-015, CA-16, CA-26, CA-31 | HD-02, HD-11, HD-24, HD-25 | In progress — [brief](milestones/HG-4.md), [fix1](milestones/HG-4-fix1.md) |
+| HG-4 | Type and class fidelity (high: CA-01) | CA-01, DAR-009, DAR-010, DAR-011, DAR-021, DAR-015, CA-16, CA-26, CA-31 | HD-02, HD-11, HD-24, HD-25 | Done 2026-11-23 — [brief](milestones/HG-4.md) (fix1: HD-25, PLN-003, PLN-004; PLN-001, PLN-002 fixed in Phase B) |
 | HG-5 | Text and URI legality | CA-32, CA-11, CA-12, DAR-013, T-11 | — | Planned |
-| HG-6 | Name allocation | CA-04, CA-05, DAR-005, DAR-006, DAR-007, DAR-008, CA-25 | — | Planned |
+| HG-6 | Name allocation | CA-04, CA-05, DAR-005, DAR-006, DAR-007, DAR-008, CA-25, PLN-005 | — | Planned |
 | HG-7 | Watch state | CA-02, DAR-016, DAR-017, CA-15 | — | Planned |
 | HG-8 | Records, tests and docs; every documented number re-measured last | CA-21, CA-22, CA-23, CA-24, CA-27, CA-28, CA-29 | HD-09, HD-10 | Planned |
 

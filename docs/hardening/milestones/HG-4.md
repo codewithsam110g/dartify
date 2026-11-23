@@ -1,6 +1,6 @@
 # HG-4 brief: type and class fidelity
 
-**Status:** Approved (2026-11-23)
+**Status:** Done (2026-11-23, merged into `refactor/orchestration`)
 **Implementer:** a fresh `implementer` (agent default) for Phase A; Phase B by the same agent or a fresh one, the
 planner's call at the Phase A review.
 **Branch:** `hg-4`, in a worktree the planner creates from `refactor/orchestration`.
@@ -120,4 +120,66 @@ None new.
 
 ## Planner rulings
 
+**Phase A review (2026-11-23).** Planner reran `tsc` (clean), `pnpm test` (566/15) and `pnpm test:dart` (6/6) in the
+worktree: they match the report. Read the source diff (8 files, +261/−68), the `JSDate` text against HD-24, the
+predicate change and `constructorPlan`; checked the probe's expected output and the negative consumer files.
+- Accepted: HG4-1 to HG4-6 as built. `class JSDate` (not `abstract`) is right: it has a public external factory.
+- Deviation 1 (`StateError` reserved like `DateTime`) accepted: the extension's body must not be captured by a user
+  name; no corpus declares one.
+- Deviation 2 (`SupportDeclaration.companions`) accepted: the allocator has to keep `JSDateToDateTime` free.
+- Deviation 3 (inherited construct signatures also reported and not `@anonymous`) accepted: the same defect class (P6).
+- Deviation 4 (`@JS(<path>)` instead of `@JS()` on constructor-only interfaces) accepted, and it is the brief's miss:
+  without `@anonymous`, dart2js's native-name rule applies, so the brief's "drop `@anonymous`" alone would break
+  programs whose interface shares a native class name. Binding the path keeps `--js-root` effective and reports
+  `NATIVE_NAME_CONFLICT`. The path is never dereferenced: the class has no constructor or statics.
+- Deviations 5–6 accepted (doc line on unconstructable classes, error wording, counts after the corpus grew to 1,704).
+- The read-only `git diff --stat` before the implementer noticed the no-git rule: no effect, noted.
+- Issue "a JS array typed `List<X>` is `JSArray<dynamic>` under dart2js" (a typed closure over it throws): real, not
+  HG-4's, existing for every `List<T>` from JavaScript; registered as a risk at merge (`RS-20`, beside `RS-15`).
+- Stale corpus counts in `CLAUDE.md` and the roadmap: `CA-21`, HG-8.
+- Proposals: `extends Date` → `extends JSDate` (heritage, today `HERITAGE_DROPPED`) recorded for a later brief;
+  `companions` for `PromiseToFuture` goes to HG-6 (name allocation).
+- Planner findings: none at blocker or should-fix grade.
+- Phase B: a fresh implementer (the Phase A agent is past the 300–400k guideline and Phase B is a different defect
+  class), from the checkpoint commit.
+
+**Phase B review (2026-11-23).** Planner reran `tsc` (clean), `pnpm test` (618/16) and `pnpm test:dart` (7/7); read
+the source diff (5 files, +258/−64) and reproduced the leftovers below from the built CLI.
+- Accepted: HG4-7 to HG4-12 as built, with the P6 site list as reported. The `this` choice for D-24 (`Owner<own
+  params>`, substituted like any type; overrides proved by `reachesSupertype`) accepted.
+- Deviations 1–4 accepted (bounds carried with hoisted parameters, parameters used only by `keyof` not passed, the
+  globals fixture gaining `self(): this`, corpus count 1,712). The read-only `git diff --stat` slip: noted, no effect.
+- The brief was wrong that `shape.ts` needed binder-sensitive identity: `typeParams` were already in the key; corrected
+  here.
+- "No corpus instance" of a generic construct signature merged into a class: verified. three.js's 20 `new<T>`
+  signatures sit on `declare const X: { new<T>(…) }` with a type-alias companion, which Phase A reports as
+  `CONSTRUCT_SIGNATURE_UNSUPPORTED`.
+- New defects, registered at merge as PLN rows: `PLN-001` an overriding method's own type parameters were unbound in
+  the overridden signature (fixed here); `PLN-002` an alias's right-hand side read in the caller's scope (fixed here);
+  `PLN-003` a nullable function alias drops `| null` (`type Cb<T> = ((x: T) => void) | null` → non-nullable typedef;
+  base behaviour, no gated-corpus instance); `PLN-004` a generic construct signature merged into a class gives
+  `external Foo(U x)` plus `typedef U = dynamic` labelled "Unresolved TypeScript reference" (base behaviour, no corpus
+  instance); `PLN-005` a non-generic override of a generic method is an analyzer `invalid_override` (base behaviour;
+  override arity, `DAR-006`'s class: HG-6).
+- Risks, registered at merge: `RS-20` a JS array typed `List<X>` is `JSArray<dynamic>` under dart2js, so a typed
+  closure over it throws (Phase A); `RS-21` a `this`-typed result of an `Array<T>` augmentation is now a `List<T>.from`
+  copy (HD-23's typed-list conversion), so identity is lost where it was an untyped `List<dynamic>` before.
+- Planner findings: none at blocker grade; `PLN-003` and `PLN-004` are should-fix (same defect classes as DAR-010 and
+  HG4-8, P6), proposed to the user as fix1.
+
 ## History
+
+- Phase A done 2026-11-23 (implementer report; checkpoint commit on `hg-4`): `JSDate` (HD-24), `Date` augmentation,
+  no forbidden construction (`abstract`), `CONSTRUCT_SIGNATURE_UNSUPPORTED`, assertions → `void`. Gate: suite 566/15,
+  S2 2/2, S3 2/2, S4 54/54, S5 3/3, Dart 6/6, incremental 10/10, e2e 3/3, build, stress 1,704 files. h3 byte-identical;
+  Leaflet `loaded` → `JSDate?` and gains `dartify_support.dart`; 35 `CONSTRUCT_SIGNATURE_UNSUPPORTED` (Leaflet 2,
+  S5 1, synthetic 2, three.js 30).
+- Phase B done 2026-11-23 (fresh implementer; checkpoint commit on `hg-4`): defaults in the target environment,
+  inherited constructors substituted, nullable generic aliases keep arguments, generic hoisted literals, `this` with type
+  arguments; two more sites of the class fixed (`PLN-001`, `PLN-002`). Gate: suite 618/16, S2 2/2, S3 2/2, S4 54/54,
+  S5 3/3, Dart 7/7, incremental 10/10, e2e 3/3, build, stress 1,712 files, coverage 90.57 % lines. h3, S5 and the 90
+  conformance cases byte-identical; Leaflet 31 lines, three.js 26 files (95 `this` lines, hoisted generics, 28 lines
+  of unresolved `typedef … = dynamic` gone).
+- fix1 ([brief](HG-4-fix1.md), HD-25) done 2026-11-23: nullable function aliases keep `?` (`PLN-003`), generic construct
+  signatures map through the return type (`PLN-004`).
+- Approved by the user and merged 2026-11-23 (`/d3-merge HG-4`); registers updated in the merge commit.

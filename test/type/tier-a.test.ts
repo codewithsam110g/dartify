@@ -38,12 +38,35 @@ describe("Tier A: constructs with a real Dart representation", () => {
       expect(ir.name).toBe("Chainable");
     });
 
-    // Type parameters are not emitted yet (`E-03`), so `Box<T>` would be
-    // uncompilable Dart. Revisit when E-03 lands.
-    test("drops type arguments on a generic owner", () => {
-      const ir = parseReturnOf("declare class Box<T> { self(): this; }", "self");
+    // `this` in a generic owner is the owner with its own type parameters (`CA-26`),
+    // written as lexical references so a heritage can substitute them.
+    test("is the owner with its own type parameters in a generic owner", () => {
+      const ir = parseReturnOf("declare class Box<T, U = T> { self(): this; }", "self");
 
-      expect(emitType(ir)).toBe("Box");
+      expect(ir.name).toBe("Box");
+      expect(ir.genericArgs?.map((arg) => [arg.kind, arg.name, arg.reference, arg.host])).toEqual([
+        [TypeKind.TypeReference, "T", undefined, undefined],
+        [TypeKind.TypeReference, "U", undefined, undefined],
+      ]);
+    });
+
+    // An unresolved owner and lexical references emit as degradations in an empty
+    // program; the end-to-end text is in test/decl/generic-environments.test.ts.
+    test("emits the owner's arguments end to end", async () => {
+      const { content } = await Transpiler.transpileFromString(
+        "export declare class Box<T> { self(): this; }",
+        { fileName: "box.d.ts" },
+      );
+
+      expect(content).toContain("external Box<T> self();");
+      expect(content).not.toContain("external Box self();");
+    });
+
+    test("keeps no arguments when a signature hides the owner's type parameter", () => {
+      const ir = parseReturnOf("declare class Box<T> { self<T>(): this; }", "self");
+
+      expect(ir.name).toBe("Box");
+      expect(ir.genericArgs).toEqual([]);
     });
 
     // Asserted end-to-end because a bare type literal is hoisted at parse
@@ -165,7 +188,7 @@ describe("Tier A: constructs with a real Dart representation", () => {
 
     test.each([
       ["string | null", "String?"],
-      ["Date | null", "DateTime?"],
+      ["Date | null", "JSDate?"],
       ["string[] | null", "List<String>?"],
     ])("%s still gets its ? (no over-correction)", (source, expected) => {
       expect(emitType(parseType(createTypeNode(source)))).toBe(expected);

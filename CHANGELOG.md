@@ -17,6 +17,20 @@ The drop-in replacement for the archived `js_facade_gen`, targeting
   ones; two inputs that would write the same `.dart` file; an unknown flag;
   `--generate-html`, `--rename-conflicting-types`, `--explicit-static` or
   `--trust-js-types` (each now explains what dartify does instead).
+- A TypeScript `Date` is now `JSDate`, a generated `package:js` class for the
+  JavaScript `Date`, instead of Dart `DateTime`, which `package:js` never
+  converted (it compiled, then gave `NaN` and wrong objects under dart2js).
+  Convert with `toDateTime({isUtc})` and `JSDate.fromDateTime(…)`;
+  `JSDate(ms)` takes milliseconds since the epoch; `toDateTime` throws a
+  `StateError` for an Invalid Date (HD-02, HD-24, `CA-01`). Multi-library
+  output declares it once in `dartify_support.dart` (Leaflet now gets this
+  file), single-library output inline. Upgrading from `0.5.0`: replace
+  `DateTime` with `JSDate` at the interop boundary.
+- A class whose TypeScript constructors are all `private` or `protected`
+  (own or inherited) is `abstract` with no constructor, so Dart can no
+  longer call a constructor TypeScript forbids (`CA-16`, `DAR-020`).
+- Assertion functions (`asserts x`, `asserts x is T`, `asserts this is T`)
+  return `void`, not `bool` (`DAR-015`).
 
 ### Hardening (HG)
 
@@ -86,6 +100,32 @@ The drop-in replacement for the archived `js_facade_gen`, targeting
   `NAMESPACE_REEXPORT_NOT_FORWARDED`, `AMBIENT_MODULE_UNROOTED`,
   `PUBLIC_NAME_UNAVAILABLE`, `AUGMENTATION_MEMBER_UNSUPPORTED`;
   `MODULE_EXPORT_UNRESOLVED` also covers unresolvable export-list elements.
+- `interface Date { … }` augmentations are an extension on `JSDate`
+  (`DateAugment`); constructor and static members are reported as
+  `AUGMENTATION_MEMBER_UNSUPPORTED` (HD-24).
+- A type-only interface with a construct signature (own or inherited) is no
+  longer `@anonymous`: it is an opaque class bound to its path, with a
+  counted `CONSTRUCT_SIGNATURE_UNSUPPORTED` diagnostic (HD-11, `CA-31`;
+  Leaflet 2, three.js 30).
+- Generic signatures keep their type arguments: a missing argument takes the
+  target's default in the target's environment (`Pair<string>` is
+  `Pair<String, String>`, `DAR-009`); inherited constructors substitute the
+  heritage arguments (`Child(String value)`, `DAR-021`); nullable generic
+  aliases keep their arguments (`Maybe<String>`, `DAR-010`) while `dynamic`
+  aliases still drop them (D-23); inline object types that use an enclosing
+  type parameter are hoisted as generic declarations instead of an
+  unresolved `typedef T = dynamic` (`DAR-011`); `this` in a generic owner is
+  `Owner<T>` (`List<T>` in an `Array<T>` augmentation, `CA-26`); an
+  overriding method's own type parameters stand for the overridden one's
+  (`PLN-001`); an alias is read in its own scope (`PLN-002`). Leaflet and
+  three.js `this`-returning members gain type arguments.
+- A nullable function alias keeps its null
+  (`typedef Cb<T> = void Function(T x)?;`, `PLN-003`).
+- A generic construct signature merged into a class is a typed constructor,
+  mapped through its return type (`new <U>(x: U): Foo<U>` → `Foo(T x)`); a
+  type parameter it does not tie to the class is a documented typedef with
+  a counted `CONSTRUCTOR_TYPE_PARAMETER_DEGRADED` diagnostic (HD-25,
+  `PLN-004`).
 
 ### package:js backend (S5)
 

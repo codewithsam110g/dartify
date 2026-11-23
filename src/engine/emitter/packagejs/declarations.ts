@@ -12,19 +12,24 @@ import {
   IRSetAccessor,
 } from "@ir/interface";
 import { IRBindingName } from "@ir/node";
-import { IRConstructSignature, IRParameter } from "@ir/signature";
+import { IRConstructSignature, IRParameter, IRTypeParam } from "@ir/signature";
 import { IRType, TypeKind } from "@ir/type";
 import { IRTypeAlias } from "@ir/typealias";
 import { IRVariable } from "@ir/variable";
 import { enumValueType } from "./program";
+import { forEachIRTypeIn } from "@ir/visit";
+import { isCallableOnly, typedefCycle } from "./typedefs";
 import { aliasUnionDisplay, isPlatformType } from "./types";
 import { BROWSER_TYPES } from "./browserTypes";
 import { codeSpan, dartDocLines, dartString } from "./text";
 import {
+  constructorTypeParameter,
   core as coreName,
+  dateSupport,
   EmitContext,
   emitType,
   emitTypeParams,
+  GENERATED_LIBRARY,
   listElementOf,
   REST_ARITY,
   restElement,
@@ -39,6 +44,8 @@ export interface EmitDiagnostic {
   code:
     | "ANONYMOUS_DEFAULT_NOT_BOUND"
     | "AUGMENTATION_MEMBER_UNSUPPORTED"
+    | "CONSTRUCT_SIGNATURE_UNSUPPORTED"
+    | "CONSTRUCTOR_TYPE_PARAMETER_DEGRADED"
     | "CONST_ENUM_MEMBER_WITHOUT_VALUE"
     | "HERITAGE_DROPPED"
     | "NATIVE_NAME_CONFLICT";
@@ -291,12 +298,39 @@ function reachesSupertype(fromFQN: string, toFQN: string, context: EmitContext):
   return false;
 }
 
+/**
+ * The context an overridden member's types are written in under the member that
+ * overrides it. A method's own type parameters are not in the class-level
+ * context it was inherited with: they stand for the overrider's, by position
+ * (TypeScript matches them so when it compares the signatures, and Dart needs the
+ * same count). A parameter the overrider has no counterpart for is left out of the
+ * scope, so a class-level name it shadows cannot answer for it.
+ */
+function overriddenContext(
+  inherited: InheritedMember,
+  ownTypeParams: readonly IRTypeParam[] | undefined,
+  ownContext: EmitContext,
+): EmitContext {
+  if (inherited.kind !== "method" || !ownTypeParams) return inherited.context;
+  const parentParams = (inherited.member as IRMethod).typeParams;
+  if (parentParams.length === 0) return inherited.context;
+  const scope = new Map(inherited.context.scope);
+  parentParams.forEach((parameter, index) => {
+    const own = ownTypeParams[index];
+    const text = own ? (ownContext.scope.get(own.name) ?? own.dartName ?? own.name) : undefined;
+    if (text) scope.set(parameter.name, text);
+    else scope.delete(parameter.name);
+  });
+  return { ...inherited.context, scope };
+}
+
 /** Emitted value type for an overriding member, corrected when unprovable. */
 function overrideValueType(
   member: IRBindingName & { isStatic: boolean },
   type: IRType,
   text: string,
   options: MemberOptions,
+  ownTypeParams?: readonly IRTypeParam[],
 ): string {
   if (member.isStatic) return text;
   const ancestors = options.inherited.get(jsName(member));
@@ -311,7 +345,7 @@ function overrideValueType(
       return parentType
         ? [{
             type: parentType,
-            context: inherited.context,
+            context: overriddenContext(inherited, ownTypeParams, options.context),
             optional:
               inherited.kind === "property" && (inherited.member as IRProperties).isOptional,
           }]
@@ -363,7 +397,9 @@ function overrideParameters(
           .filter((ancestor) => ancestor.kind === "method")
           .flatMap((ancestor) => {
             const other = (ancestor.member as IRMethod).parameters[index];
-            return other && !other.isRest ? [{ type: other.type, context: ancestor.context }] : [];
+            return other && !other.isRest
+              ? [{ type: other.type, context: overriddenContext(ancestor, method.typeParams, context) }]
+              : [];
           }),
       ];
       const related = (a: (typeof candidates)[number], b: (typeof candidates)[number]) =>
@@ -385,7 +421,10 @@ function overrideParameters(
   const ownHasRest = method.parameters.some((parameter) => parameter.isRest);
   if (!ownHasRest) {
     for (const extra of parent.parameters.slice(method.parameters.length)) {
-      entries.push({ parameter: { ...extra, isOptional: !extra.isRest }, context: inherited.context });
+      entries.push({
+        parameter: { ...extra, isOptional: !extra.isRest },
+        context: overriddenContext(inherited, method.typeParams, context),
+      });
     }
   }
   return formatMixedParameters(entries, modifier);
@@ -473,6 +512,7 @@ function emitMethod(method: IRMethod, sink: MemberSink, options: MemberOptions):
     method.returnType,
     emitType(method.returnType, context),
     { ...options, context },
+    method.typeParams,
   );
   const signature = `${returnType} %NAME%${emitTypeParams(method.typeParams, context)}(${overrideParameters(method, context, options)})`;
   const name = dartName(method);
@@ -659,58 +699,6 @@ function provideDeep(
       provideDeep(ir as IRClass | IRInterface, provide, context, seen);
     }
   }
-}
-
-/**
- * Whether a typedef-emitting declaration (alias or callable interface) refers
- * back to itself through other typedef-emitting declarations. Dart rejects
- * every such cycle (`TYPE_ALIAS_CANNOT_REFERENCE_ITSELF`).
- */
-export function typedefCycle(facet: SymbolFacet, context: EmitContext): boolean {
-  const start = facet;
-  const seen = new Set<SymbolFacet>();
-  const stack: SymbolFacet[] = [facet];
-  while (stack.length > 0) {
-    const current = stack.pop()!;
-    for (const fqn of typedefReferences(current)) {
-      const next = context.index.typeFacet(fqn);
-      if (!next) continue;
-      if (next === start || next.ir === start.ir) return true;
-      if (seen.has(next) || !emitsTypedef(next)) continue;
-      seen.add(next);
-      stack.push(next);
-    }
-  }
-  return false;
-}
-
-function emitsTypedef(facet: SymbolFacet): boolean {
-  if (facet.ir.kind === IRDeclKind.TypeAlias) return true;
-  return facet.ir.kind === IRDeclKind.Interface && isCallableOnly(facet.ir as IRInterface, facet);
-}
-
-function typedefReferences(facet: SymbolFacet): string[] {
-  const types: IRType[] = [];
-  if (facet.ir.kind === IRDeclKind.TypeAlias) types.push((facet.ir as IRTypeAlias).type);
-  else if (facet.ir.kind === IRDeclKind.Interface) {
-    for (const signature of (facet.ir as IRInterface).callSignatures) {
-      types.push(signature.returnType, ...signature.parameters.map((parameter) => parameter.type));
-    }
-  }
-  const result: string[] = [];
-  const visit = (type: IRType | undefined) => {
-    if (!type) return;
-    if (type.reference?.resolvedFQN) result.push(type.reference.resolvedFQN);
-    type.genericArgs?.forEach(visit);
-    type.unionTypes?.forEach(visit);
-    type.intersectionTypes?.forEach(visit);
-    type.tupleTypes?.forEach(visit);
-    visit(type.elementType);
-    visit(type.returnType);
-    type.parameters?.forEach((parameter) => visit(parameter.type));
-  };
-  types.forEach(visit);
-  return result;
 }
 
 function originalOf(type: IRType): string {
@@ -999,38 +987,171 @@ function memberContext(
 // ---------------------------------------------------------------------------
 // Constructors
 
+/** The class (or interface) whose construct signatures are being written. */
+interface ConstructorOwner {
+  name: string;
+  /** Its FQN, to tell whether a signature's return type is the class itself. */
+  fqn: string | undefined;
+  typeParams: readonly IRTypeParam[];
+}
+
+/**
+ * The context a construct signature is written in. A Dart constructor cannot be
+ * generic, so the signature's own type parameters stand for the class's: each one
+ * that is a whole type argument of the return type, when the return type is the
+ * class itself, is the class's parameter at that position (the first, if it
+ * appears at several), and the class's own bound governs
+ * (`new <U>(x: U): Foo<U>` is `Foo(T x)`). One that is not fixed that way (absent
+ * from the return type, only nested in an argument such as `Foo<U[]>`, or the
+ * return type is not the class) is a named, documented typedef, and `degraded`
+ * lists those the signature's parameters use (HD-25).
+ */
+function constructorEnvironment(
+  signature: IRConstructSignature,
+  owner: ConstructorOwner,
+  context: EmitContext,
+): { context: EmitContext; degraded: string[] } {
+  if (signature.typeParams.length === 0) return { context, degraded: [] };
+  const own = new Set(signature.typeParams.map((parameter) => parameter.name));
+  const position = new Map<string, number>();
+  const returned = signature.returnType;
+  if (
+    owner.fqn !== undefined &&
+    returned?.kind === TypeKind.TypeReference &&
+    returned.reference?.resolvedFQN === owner.fqn
+  ) {
+    (returned.genericArgs ?? []).forEach((argument, index) => {
+      if (index >= owner.typeParams.length) return;
+      const whole =
+        argument.kind === TypeKind.TypeReference &&
+        !argument.reference &&
+        !argument.host &&
+        !argument.isNullable &&
+        (argument.genericArgs ?? []).length === 0 &&
+        own.has(argument.name);
+      if (whole && !position.has(argument.name)) position.set(argument.name, index);
+    });
+  }
+  const used = new Set<string>();
+  forEachIRTypeIn(signature.parameters, (type) => {
+    if (type.kind === TypeKind.TypeReference && !type.reference && !type.host) used.add(type.name);
+  });
+  // Every text is read from the context as it is before any is rewritten: a swap
+  // (`new <U, V>(…): Foo<V, U>`) reads both of the class's parameters.
+  const texts = new Map<string, string>();
+  const degraded: string[] = [];
+  for (const parameter of signature.typeParams) {
+    const at = position.get(parameter.name);
+    if (at !== undefined) {
+      const classParameter = owner.typeParams[at];
+      texts.set(
+        parameter.name,
+        context.scope.get(classParameter.name) ?? classParameter.dartName ?? classParameter.name,
+      );
+      continue;
+    }
+    texts.set(parameter.name, constructorTypeParameter(context, owner.name, owner.fqn ?? owner.name, parameter.name));
+    if (used.has(parameter.name)) degraded.push(parameter.name);
+  }
+  const scope = new Map(context.scope);
+  for (const [name, text] of texts) scope.set(name, text);
+  return { context: { ...context, scope }, degraded };
+}
+
 function constructorLines(
   name: string,
+  owner: ConstructorOwner,
   signatures: readonly IRConstructSignature[],
   context: EmitContext,
   generative: boolean,
-): string[] {
+): { lines: string[]; diagnostics: EmitDiagnostic[] } {
   const lines: string[] = [];
+  const diagnostics: EmitDiagnostic[] = [];
   signatures.forEach((signature, index) => {
     const ctorName = index === 0 ? name : `${name}.overload${index + 1}`;
     const keyword = index === 0 && generative ? "" : "factory ";
+    const environment = constructorEnvironment(signature, owner, context);
+    if (environment.degraded.length > 0) {
+      const parameters = environment.degraded.join(", ");
+      const inherited = owner.name === name ? "" : ` (inherited from ${owner.name})`;
+      diagnostics.push({
+        code: "CONSTRUCTOR_TYPE_PARAMETER_DEGRADED",
+        name,
+        message: `${name}: type parameter${environment.degraded.length > 1 ? "s" : ""} ${parameters} of a construct signature${inherited} cannot be mapped to a type parameter of ${owner.name} (it must be a whole type argument of the return type ${owner.name}<…>); Dart constructors cannot be generic, so it is a documented typedef for dynamic`,
+      });
+    }
     lines.push(
       ...docs(signature, "  "),
-      `  external ${keyword}${ctorName}(${formatParameters(signature.parameters, context)});`,
+      `  external ${keyword}${ctorName}(${formatParameters(signature.parameters, environment.context)});`,
     );
   });
-  return lines;
+  return { lines, diagnostics };
 }
 
-/** Constructor signatures a subclass inherits when it declares none. */
-function inheritedConstructors(
+/**
+ * What a Dart caller may construct a class with, and whether TypeScript
+ * forbids construction altogether.
+ */
+interface ConstructorPlan {
+  /** Public constructor signatures: the class's own, or inherited when it declares none. */
+  callable: IRConstructSignature[];
+  /** The class that declares them: the class itself, or the superclass they are inherited from. */
+  owner: ConstructorOwner;
+  /**
+   * The context the signatures are written in. An inherited constructor is the
+   * superclass's, so its type parameters stand for the arguments the heritage
+   * clauses gave them (`Child extends Base<string>` inherits `Child(String value)`),
+   * through every level.
+   */
+  context: EmitContext;
+  /**
+   * The class has TypeScript constructors (its own, or the ones it inherits)
+   * and none is public: `new C()` is a TypeScript error, so Dart must not get
+   * a constructor either (the implicit one would build a Dart object that
+   * bypasses the JavaScript constructor).
+   */
+  forbidden: boolean;
+  /** The visibility that forbids it, for the doc comment. */
+  hiddenBy?: "private" | "protected";
+}
+
+/**
+ * Constructor signatures of a class, with a subclass that declares none
+ * inheriting its superclass's, visibility included: TypeScript lets a subclass
+ * of a `protected constructor` class declare a public one, but a subclass
+ * without one stays as hidden as its parent. `protected` is not callable from
+ * outside the hierarchy, which is all a Dart caller is.
+ */
+function constructorPlan(
   declaration: IRClass,
   context: EmitContext,
+  fqn: string | undefined = context.currentFQN,
   seen = new Set<IRClass>(),
-): IRConstructSignature[] {
-  if (seen.has(declaration)) return [];
+): ConstructorPlan {
+  const owner: ConstructorOwner = { name: dartName(declaration), fqn, typeParams: declaration.typeParams };
+  if (seen.has(declaration)) return { callable: [], owner, context, forbidden: false };
   seen.add(declaration);
-  const own = declaration.constructors.filter((ctor) => ctor.visibility !== "private");
-  if (declaration.constructors.length > 0) return own;
-  if (!declaration.extends) return [];
+  if (declaration.constructors.length > 0) {
+    const callable = declaration.constructors.filter(
+      (ctor) => ctor.visibility !== "private" && ctor.visibility !== "protected",
+    );
+    if (callable.length > 0) return { callable, owner, context, forbidden: false };
+    // Private wins the label: a class with any private constructor is never extended.
+    const hiddenBy = declaration.constructors.some((ctor) => ctor.visibility === "private")
+      ? "private"
+      : "protected";
+    return { callable, owner, context, forbidden: true, hiddenBy };
+  }
+  if (!declaration.extends) return { callable: [], owner, context, forbidden: false };
   const target = heritageTarget(declaration.extends, context);
-  if (target?.facet.ir.kind !== IRDeclKind.Class) return [];
-  return inheritedConstructors(target.facet.ir as IRClass, context, seen);
+  if (target?.facet.ir.kind !== IRDeclKind.Class) return { callable: [], owner, context, forbidden: false };
+  const parent = target.facet.ir as IRClass;
+  return constructorPlan(
+    parent,
+    withSubstitution(context, parent.typeParams, declaration.extends.genericArgs, context),
+    target.fqn,
+    seen,
+  );
 }
 
 // ---------------------------------------------------------------------------
@@ -1055,10 +1176,13 @@ export function emitClass(
 
   const sink: MemberSink = { body: [], extension: [], topLevel: [] };
   const scoped = memberContext(declaration, inner);
-  const constructors = inheritedConstructors(declaration, inner);
-  if (constructors.length > 0) {
-    sink.body.push(...constructorLines(name, constructors, scoped.context, true));
-  } else if (declaration.constructors.length === 0) {
+  const constructors = constructorPlan(declaration, scoped.context);
+  const diagnostics: EmitDiagnostic[] = [];
+  if (constructors.callable.length > 0) {
+    const emitted = constructorLines(name, constructors.owner, constructors.callable, constructors.context, true);
+    sink.body.push(...emitted.lines);
+    diagnostics.push(...emitted.diagnostics);
+  } else if (!constructors.forbidden) {
     sink.body.push(`  external ${name}();`);
   }
   const options: MemberOptions = {
@@ -1158,13 +1282,20 @@ export function emitClass(
   }
   emitIndexSignatures(declaration.indexSignatures, sink, inner);
 
+  // A class TypeScript cannot construct is abstract, as an interface is (E-35):
+  // Dart refuses `Name()`, instances from other APIs still bind, and a subclass
+  // in any library still compiles (a private named constructor would not).
+  const abstract = declaration.isAbstract || constructors.forbidden;
   const lines = [
     ...docs(declaration),
+    ...(constructors.forbidden
+      ? [`/// Not constructible from Dart: its TypeScript constructor is ${constructors.hiddenBy}.`]
+      : []),
     ...droppedHeritageComment(heritage),
     jsAnnotation(path),
-    `${declaration.isAbstract ? "abstract " : ""}class ${name}${typeParams}${heritageText(heritage)} {`,
-    ...sink.body,
-    "}",
+    ...(sink.body.length === 0
+      ? [`${abstract ? "abstract " : ""}class ${name}${typeParams}${heritageText(heritage)} {}`]
+      : [`${abstract ? "abstract " : ""}class ${name}${typeParams}${heritageText(heritage)} {`, ...sink.body, "}"]),
   ];
   appendExtension(lines, name, typeParams, typeArgs, sink.extension);
   lines.push(...sink.topLevel);
@@ -1176,6 +1307,7 @@ export function emitClass(
         name,
         message: `${name}: ${text} has no Dart class to inherit from`,
       })),
+      ...diagnostics,
       ...(true ? nativeConflict(path, name) : []),
     ],
   };
@@ -1196,20 +1328,6 @@ function appendExtension(
 ): void {
   if (members.length === 0) return;
   lines.push(`extension ${name}Extension${typeParams} on ${name}${typeArgs} {`, ...members, "}");
-}
-
-/** Whether an interface is only a call signature: a Dart function typedef. */
-function isCallableOnly(declaration: IRInterface, facet: SymbolFacet): boolean {
-  return (
-    facet.namespace !== "both" &&
-    declaration.callSignatures.length > 0 &&
-    declaration.properties.length === 0 &&
-    declaration.methods.length === 0 &&
-    declaration.getAccessors.length === 0 &&
-    declaration.setAccessors.length === 0 &&
-    declaration.constructSignatures.length === 0 &&
-    declaration.indexSignatures.length === 0
-  );
 }
 
 interface BagField {
@@ -1321,8 +1439,12 @@ export function emitInterface(
   const sink: MemberSink = { body: [], extension: [], topLevel: [] };
   const scoped = memberContext(declaration, inner);
 
+  const constructorDiagnostics: EmitDiagnostic[] = [];
   if (hasRuntimeBinding) {
-    sink.body.push(...constructorLines(name, declaration.constructSignatures, scoped.context, false));
+    const owner: ConstructorOwner = { name, fqn: context.currentFQN, typeParams: declaration.typeParams };
+    const emitted = constructorLines(name, owner, declaration.constructSignatures, scoped.context, false);
+    sink.body.push(...emitted.lines);
+    constructorDiagnostics.push(...emitted.diagnostics);
   } else {
     const bag = propertyBag(declaration, scoped.context);
     // An empty interface has nothing to construct (§3.1).
@@ -1361,7 +1483,13 @@ export function emitInterface(
   }
   emitIndexSignatures(declaration.indexSignatures, sink, scoped.context);
 
-  const header = hasRuntimeBinding ? [jsAnnotation(path)] : ["@JS()", "@anonymous"];
+  // `@anonymous` says the value is an object literal. A type-only interface
+  // with a construct signature describes a constructor function instead, which
+  // Dart cannot call through a type: it is bound as an opaque class at its own
+  // path and the dropped construction is reported (HD-11). Without
+  // `@anonymous` dart2js's native-name rule applies to it like any bound class.
+  const constructible = hasRuntimeBinding ? undefined : constructSignatureOwner(declaration, scoped.context);
+  const header = hasRuntimeBinding || constructible ? [jsAnnotation(path)] : ["@JS()", "@anonymous"];
   const opening = `abstract class ${name}${typeParams}${heritageText(heritage)}`;
   const lines = [
     ...docs(declaration),
@@ -1379,9 +1507,42 @@ export function emitInterface(
         name,
         message: `${name}: ${text} has no Dart class to inherit from`,
       })),
-      ...(hasRuntimeBinding ? nativeConflict(path, name) : []),
+      ...constructorDiagnostics,
+      ...(constructible
+        ? [{
+            code: "CONSTRUCT_SIGNATURE_UNSUPPORTED" as const,
+            name,
+            message:
+              constructible === declaration
+                ? `${name}: its construct signature is not bound; Dart cannot call a constructor through a type, so ${name} is an opaque class`
+                : `${name}: the construct signature it inherits from ${constructible.name} is not bound; Dart cannot call a constructor through a type, so ${name} is an opaque class`,
+          }]
+        : []),
+      ...(hasRuntimeBinding || constructible ? nativeConflict(path, name) : []),
     ],
   };
+}
+
+/**
+ * The interface that supplies a construct signature to `declaration`: itself,
+ * or the nearest interface it extends that has one (TypeScript inherits
+ * construct signatures through `extends`). Undefined when there is none.
+ */
+function constructSignatureOwner(
+  declaration: IRInterface,
+  context: EmitContext,
+  seen = new Set<IRInterface>(),
+): IRInterface | undefined {
+  if (declaration.constructSignatures.length > 0) return declaration;
+  if (seen.has(declaration)) return undefined;
+  seen.add(declaration);
+  for (const parent of declaration.extends) {
+    const target = heritageTarget(parent, context);
+    if (target?.facet.ir.kind !== IRDeclKind.Interface) continue;
+    const owner = constructSignatureOwner(target.facet.ir as IRInterface, context, seen);
+    if (owner) return owner;
+  }
+  return undefined;
 }
 
 /** The element type of a rest parameter (`...parts: string[]`), `any` when unknown. */
@@ -1471,7 +1632,7 @@ const JS_UTIL_FUNCTIONS = ["callMethod", "getProperty", "setProperty"] as const;
 
 /**
  * A global declaration that adds members to a lib type the backend lowers to a
- * Dart SDK type (HD-22, HD-23):
+ * Dart SDK type, or to the generated `JSDate` for `Date` (HD-22, HD-23, HD-24):
  *
  *     interface Window { myProp: string; ping(n?: number): boolean }
  *     interface Array<T> { second(): T }
@@ -1492,11 +1653,15 @@ export function emitAugmentation(facet: SymbolFacet, context: EmitContext): Emit
   const mapped = sdkMapping(declaration.hostAugmentation!)!;
   const name = `${dartName(declaration)}Augment`;
   const diagnostics: EmitDiagnostic[] = [];
+  // Where the extended type comes from, for messages: `Window (dart:html)`, or
+  // the `JSDate` the backend generates.
+  const mappedLabel =
+    mapped.library === GENERATED_LIBRARY ? `${mapped.name} (generated)` : `${mapped.name} (${mapped.library})`;
   const unsupported = (what: string) =>
     diagnostics.push({
       code: "AUGMENTATION_MEMBER_UNSUPPORTED",
       name: declaration.name,
-      message: `${declaration.name}: ${what} cannot be added to ${mapped.name} (${mapped.library}) and is not bound`,
+      message: `${declaration.name}: ${what} cannot be added to ${mappedLabel} and is not bound`,
     });
 
   // The extension's own members are in scope in its body, so a member named
@@ -1523,7 +1688,11 @@ export function emitAugmentation(facet: SymbolFacet, context: EmitContext): Emit
     return parameter ? (parameter.dartName ?? parameter.name) : "dynamic";
   });
   const sdkType =
-    mapped.library === "dart:core" ? coreName(mapped.name, context) : context.plan.importName(mapped.library, mapped.name);
+    mapped.library === GENERATED_LIBRARY
+      ? dateSupport(context)
+      : mapped.library === "dart:core"
+        ? coreName(mapped.name, context)
+        : context.plan.importName(mapped.library, mapped.name);
   const receiver = typeArguments.length > 0 ? `${sdkType}<${typeArguments.join(", ")}>` : sdkType;
 
   const getProperty = context.plan.importName("package:js/js_util.dart", "getProperty");
@@ -1677,9 +1846,9 @@ export function emitAugmentation(facet: SymbolFacet, context: EmitContext): Emit
 
   const lines =
     body.length === 0
-      ? [`// ${declaration.name} adds nothing Dart can express to ${mapped.name} (${mapped.library}).`]
+      ? [`// ${declaration.name} adds nothing Dart can express to ${mappedLabel}.`]
       : [
-          `/// Members this project adds to \`${mapped.name}\` (${mapped.library}), which TypeScript merges into the host type.`,
+          `/// Members this project adds to \`${mapped.name}\` (${mapped.library === GENERATED_LIBRARY ? "generated" : mapped.library}), which TypeScript merges into the host type.`,
           `extension ${name}${emitTypeParams(declaration.typeParams, scope)} on ${receiver} {`,
           ...body,
           "}",
@@ -1754,13 +1923,15 @@ export function emitTypeAlias(facet: SymbolFacet, context: EmitContext): Emitted
     };
   }
   if (declaration.type.kind === TypeKind.Function) {
-    // A named function typedef keeps parameter names (§5.12).
+    // A named function typedef keeps parameter names (§5.12), and its nullability:
+    // `((x: T) => void) | null` is `void Function(T x)?`, which use sites already
+    // treat as admitting null (`aliasLowering`).
     const fn = declaration.type;
     const fnContext = withTypeParams(inner, fn.typeParams);
     return {
       lines: [
         ...docs(declaration),
-        `typedef ${name}${typeParams} = ${fn.returnType ? emitType(fn.returnType, fnContext) : "void"} Function${emitTypeParams(fn.typeParams, fnContext)}(${formatParameters(fn.parameters ?? [], fnContext)});`,
+        `typedef ${name}${typeParams} = ${fn.returnType ? emitType(fn.returnType, fnContext) : "void"} Function${emitTypeParams(fn.typeParams, fnContext)}(${formatParameters(fn.parameters ?? [], fnContext)})${fn.isNullable ? "?" : ""};`,
       ],
       diagnostics: [],
     };

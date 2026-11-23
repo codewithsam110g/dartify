@@ -262,8 +262,7 @@ abstract class Codec {
 }
 
 /// Callable, constructable, indexable interface with accessors and overloads.
-@JS()
-@anonymous
+@JS("Registry")
 abstract class Registry<T extends Entity> {
   external T? get current;
   external set current(T? value);
@@ -453,6 +452,32 @@ abstract class Promise<T> {}
 
 extension PromiseToFuture<T> on Promise<T> {
   Future<T> toFuture() => promiseToFuture<T>(this);
+}
+
+/// A JavaScript \`Date\`. Dart's \`DateTime\` is a different object: convert with
+/// \`toDateTime()\`, and to a \`JSDate\` with \`JSDate.fromDateTime\`.
+@JS("Date")
+class JSDate {
+  /// The date \`millisecondsSinceEpoch\` after 1970-01-01T00:00:00Z.
+  external factory JSDate(num millisecondsSinceEpoch);
+
+  /// The JavaScript \`Date\` of the same instant, to the millisecond.
+  factory JSDate.fromDateTime(DateTime value) => JSDate(value.millisecondsSinceEpoch);
+
+  external num getTime();
+  external String toISOString();
+}
+
+extension JSDateToDateTime on JSDate {
+  /// This instant as a \`DateTime\` (local time unless \`isUtc\`). Throws a \`StateError\`
+  /// for an Invalid Date, which has no instant.
+  DateTime toDateTime({bool isUtc = false}) {
+    final time = getTime();
+    if (time.isNaN) {
+      throw StateError('Cannot convert an invalid JavaScript Date to a DateTime: $this');
+    }
+    return DateTime.fromMillisecondsSinceEpoch(time.toInt(), isUtc: isUtc);
+  }
 }
 ",
       "output": "dartify_support.dart",

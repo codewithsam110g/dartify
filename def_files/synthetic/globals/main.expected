@@ -22,6 +22,8 @@ null
 6
 kiwi
 apple
+3
+5
 labels set true apple+fig+kiwi
 maybeLabels set null
 2

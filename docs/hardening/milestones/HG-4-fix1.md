@@ -1,6 +1,6 @@
 # HG-4 fix1 brief: nullable function aliases and generic construct signatures
 
-**Status:** Approved (2026-11-23)
+**Status:** Done (2026-11-23, merged into `refactor/orchestration` with HG-4)
 **Implementer:** continues the HG-4 Phase B agent (SendMessage); the planner may hand it to a fresh `implementer`.
 **Branch:** `hg-4`, in its existing worktree (`.claude/worktrees/hg-4`), after the planner merges this brief in.
 **Decisions:** D-09, D-10, D-23, D-27, **HD-25** (agreed for this round). Read HD-25 in
@@ -43,4 +43,20 @@ decision records, the findings register, `docs/issues.md`, `CHANGELOG.md` or the
 
 ## Planner rulings
 
+**Review (2026-11-23).** Planner reran `tsc` (clean), `pnpm test` (641/16) and `pnpm test:dart` (7/7); read the source
+diff (+159/−84) including `merge.ts` (a construct signature with type parameters keeps its return type; plain ones are
+unchanged). Every existing Dart set is byte-identical to `21c16a4` per the report; the changes are confined to the new
+`generics` fixtures.
+- F1–F4 accepted as built; the diagnostic is `CONSTRUCTOR_TYPE_PARAMETER_DEGRADED`.
+- Deviation 1 (a typedef cycle is `dynamic`-like, so a recursive function alias drops its arguments, per D-23;
+  `typedefCycle`/`isCallableOnly` moved unchanged to `typedefs.ts`) accepted: it closes a gap Phase B's DAR-010 change
+  opened, and no gated corpus changes.
+- Deviation 2 (one diagnostic per degraded signature; a parameter the signature does not use gets neither typedef nor
+  diagnostic) accepted: nothing is lost there, so nothing is reported (D-09 concerns losses).
+- Deviations 3–4 accepted (`Mid<U> | null` counts as the class; `forEachIRTypeIn` exported from the existing walker).
+- Planner findings: none.
+
 ## History
+
+- Done 2026-11-23 by the Phase B agent. Gate: suite 641/16, S2 2/2, S3 2/2, S4 54/54, S5 3/3, Dart 7/7, incremental
+  10/10, e2e 3/3, build, stress 1,714 files, coverage 90.65 % lines.

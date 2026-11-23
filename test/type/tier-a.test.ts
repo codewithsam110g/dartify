@@ -165,7 +165,7 @@ describe("Tier A: constructs with a real Dart representation", () => {
 
     test.each([
       ["string | null", "String?"],
-      ["Date | null", "DateTime?"],
+      ["Date | null", "JSDate?"],
       ["string[] | null", "List<String>?"],
     ])("%s still gets its ? (no over-correction)", (source, expected) => {
       expect(emitType(parseType(createTypeNode(source)))).toBe(expected);

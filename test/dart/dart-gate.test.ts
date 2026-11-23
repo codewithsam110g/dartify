@@ -57,6 +57,16 @@ export const FIXTURE_SETS: Record<string, string[]> = {
   globals_split: ["a_counter", "b_counter", "c_window", "d_window"].map(
     (name) => `def_files/synthetic/globals/split/${name}.d.ts`,
   ),
+  // The JavaScript Date as a generated JSDate (HD-24): two libraries sharing one (run under dart2js
+  // below), a library whose own names are JSDate's, and Date augmentation across files; see
+  // def_files/synthetic/dates/README.md.
+  runtime_shared: ["first", "second"].map((name) => `def_files/synthetic/runtime/shared/${name}.d.ts`),
+  dates_inline: ["def_files/synthetic/dates/inline/collide.d.ts"],
+  dates_shared: ["a", "b", "c"].map((name) => `def_files/synthetic/dates/shared/${name}.d.ts`),
+  dates_augment: ["one", "two"].map((name) => `def_files/synthetic/dates/augment/${name}.d.ts`),
+  // Classes TypeScript cannot construct, and a subclass in another library (CA-16); see
+  // def_files/synthetic/construction/README.md.
+  construction: ["base", "sub"].map((name) => `def_files/synthetic/construction/${name}.d.ts`),
 };
 
 /** `--js-root` per set: three's typings are ES modules; its browser global is THREE. */
@@ -67,9 +77,10 @@ const CONSUMERS = "def_files/synthetic/exports/consumers";
 
 type Census = Record<string, Record<string, number>>;
 
-function run(command: string, args: string[], cwd: string): string {
+function run(command: string, args: string[], cwd: string, env?: Record<string, string>): string {
   return execFileSync(command, args, {
     cwd,
+    ...(env ? { env: { ...process.env, ...env } } : {}),
     encoding: "utf8",
     stdio: ["ignore", "pipe", "pipe"],
     maxBuffer: 64 * 1024 * 1024,
@@ -144,8 +155,57 @@ describe.skipIf(!ENABLED)("Dart acceptance gate", () => {
     copyFileSync(resolve("def_files/synthetic/runtime/probe.js"), join(root, "probe.js"));
     run("dart", ["compile", "js", "-o", "out.js", "web/main.dart"], root);
     writeFileSync(join(root, "run.cjs"), 'require("./probe.js");\nrequire("./out.js");\n');
-    const stdout = run("node", ["run.cjs"], root);
+    // Not UTC, so a JSDate converted to a local DateTime differs from the UTC one (HD-24).
+    const stdout = run("node", ["run.cjs"], root, { TZ: "Asia/Kolkata" });
     expect(stdout).toBe(readFileSync(resolve("def_files/synthetic/runtime/main.expected"), "utf8"));
+  }, 600_000);
+
+  test("dart2js output shares one JSDate across libraries at runtime", () => {
+    // A JSDate made by one generated library is the type the other accepts: the class lives once, in
+    // the shared support library, and each library re-exports it with its conversion (HD-24).
+    mkdirSync(join(root, "web"), { recursive: true });
+    copyFileSync(resolve("def_files/synthetic/runtime/shared/main.dart"), join(root, "web", "shared_main.dart"));
+    copyFileSync(resolve("def_files/synthetic/runtime/shared/probe.js"), join(root, "shared_probe.js"));
+    run("dart", ["compile", "js", "-o", "shared_out.js", "web/shared_main.dart"], root);
+    writeFileSync(join(root, "shared_run.cjs"), 'require("./shared_probe.js");\nrequire("./shared_out.js");\n');
+    const stdout = run("node", ["shared_run.cjs"], root);
+    expect(stdout).toBe(readFileSync(resolve("def_files/synthetic/runtime/shared/main.expected"), "utf8"));
+  }, 600_000);
+
+  test("misuse of the generated bindings fails analysis with the expected codes", () => {
+    // Consumer files that must NOT compile: constructing a class TypeScript forbids constructing
+    // (CA-16), reading a JSDate as a DateTime (CA-01), using an assertion's result (DAR-015). The
+    // control file uses the same API correctly, so a broken import cannot pass for a failure.
+    mkdirSync(join(root, "negative"), { recursive: true });
+    for (const file of fg.sync("def_files/synthetic/runtime/negative/*.dart")) {
+      copyFileSync(resolve(file), join(root, "negative", file.split("/").pop()!));
+    }
+    let output = "";
+    try {
+      output = run("dart", ["analyze", "--format=machine", "negative"], root);
+    } catch (error) {
+      const failure = error as { stdout?: string; stderr?: string };
+      output = `${failure.stdout ?? ""}\n${failure.stderr ?? ""}`;
+    }
+    const codes: Record<string, string[]> = {};
+    for (const line of output.split("\n")) {
+      const fields = line.split("|");
+      if (fields.length < 8) continue;
+      const [severity, , code, file] = fields;
+      if (severity === "INFO") continue;
+      (codes[file.split(sep).pop()!] ??= []).push(`${severity} ${code}`);
+    }
+    expect(codes).toEqual({
+      "assertion_as_bool.dart": ["ERROR USE_OF_VOID_RESULT", "ERROR USE_OF_VOID_RESULT"],
+      "jsdate_as_datetime.dart": [
+        "ERROR INVALID_ASSIGNMENT",
+        "ERROR ARGUMENT_TYPE_NOT_ASSIGNABLE",
+        "ERROR ARGUMENT_TYPE_NOT_ASSIGNABLE",
+        "ERROR UNDEFINED_GETTER",
+      ],
+      "private_constructor.dart": ["ERROR INSTANTIATE_ABSTRACT_CLASS"],
+      "protected_constructor.dart": ["ERROR INSTANTIATE_ABSTRACT_CLASS", "ERROR EXTRA_POSITIONAL_ARGUMENTS"],
+    });
   }, 600_000);
 
   test("dart2js output follows the exports at runtime", () => {

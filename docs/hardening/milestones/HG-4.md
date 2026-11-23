@@ -1,6 +1,6 @@
 # HG-4 brief: type and class fidelity
 
-**Status:** Approved (2026-11-23)
+**Status:** In progress (Phase A done 2026-11-23; Phase B running)
 **Implementer:** a fresh `implementer` (agent default) for Phase A; Phase B by the same agent or a fresh one, the
 planner's call at the Phase A review.
 **Branch:** `hg-4`, in a worktree the planner creates from `refactor/orchestration`.
@@ -120,4 +120,33 @@ None new.
 
 ## Planner rulings
 
+**Phase A review (2026-11-23).** Planner reran `tsc` (clean), `pnpm test` (566/15) and `pnpm test:dart` (6/6) in the
+worktree: they match the report. Read the source diff (8 files, +261/−68), the `JSDate` text against HD-24, the
+predicate change and `constructorPlan`; checked the probe's expected output and the negative consumer files.
+- Accepted: HG4-1 to HG4-6 as built. `class JSDate` (not `abstract`) is right: it has a public external factory.
+- Deviation 1 (`StateError` reserved like `DateTime`) accepted: the extension's body must not be captured by a user
+  name; no corpus declares one.
+- Deviation 2 (`SupportDeclaration.companions`) accepted: the allocator has to keep `JSDateToDateTime` free.
+- Deviation 3 (inherited construct signatures also reported and not `@anonymous`) accepted: the same defect class (P6).
+- Deviation 4 (`@JS(<path>)` instead of `@JS()` on constructor-only interfaces) accepted, and it is the brief's miss:
+  without `@anonymous`, dart2js's native-name rule applies, so the brief's "drop `@anonymous`" alone would break
+  programs whose interface shares a native class name. Binding the path keeps `--js-root` effective and reports
+  `NATIVE_NAME_CONFLICT`. The path is never dereferenced: the class has no constructor or statics.
+- Deviations 5–6 accepted (doc line on unconstructable classes, error wording, counts after the corpus grew to 1,704).
+- The read-only `git diff --stat` before the implementer noticed the no-git rule: no effect, noted.
+- Issue "a JS array typed `List<X>` is `JSArray<dynamic>` under dart2js" (a typed closure over it throws): real, not
+  HG-4's, existing for every `List<T>` from JavaScript; registered as a risk at merge (`RS-20`, beside `RS-15`).
+- Stale corpus counts in `CLAUDE.md` and the roadmap: `CA-21`, HG-8.
+- Proposals: `extends Date` → `extends JSDate` (heritage, today `HERITAGE_DROPPED`) recorded for a later brief;
+  `companions` for `PromiseToFuture` goes to HG-6 (name allocation).
+- Planner findings: none at blocker or should-fix grade.
+- Phase B: a fresh implementer (the Phase A agent is past the 300–400k guideline and Phase B is a different defect
+  class), from the checkpoint commit.
+
 ## History
+
+- Phase A done 2026-11-23 (implementer report; checkpoint commit on `hg-4`): `JSDate` (HD-24), `Date` augmentation,
+  no forbidden construction (`abstract`), `CONSTRUCT_SIGNATURE_UNSUPPORTED`, assertions → `void`. Gate: suite 566/15,
+  S2 2/2, S3 2/2, S4 54/54, S5 3/3, Dart 6/6, incremental 10/10, e2e 3/3, build, stress 1,704 files. h3 byte-identical;
+  Leaflet `loaded` → `JSDate?` and gains `dartify_support.dart`; 35 `CONSTRUCT_SIGNATURE_UNSUPPORTED` (Leaflet 2,
+  S5 1, synthetic 2, three.js 30).

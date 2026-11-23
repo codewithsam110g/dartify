@@ -455,6 +455,111 @@ describe("watch mode equals a cold compilation after every edit", () => {
     }
   }, 120_000);
 
+  /**
+   * The JavaScript Date is a `JSDate` in the shared support library (HD-24). A
+   * library that starts or stops using it changes its own imports and exports
+   * and nothing else, but whether the support file exists at all depends on
+   * every library: it stays while any library uses a support name, and goes with
+   * the last one. Edits add a Date use to a program that already uses support,
+   * remove uses one by one, and remove the last (the single-library to
+   * shared-support transition, which the file count decides, is not exercised).
+   */
+  test("support library edits: a Date use added to a program that already uses support, and the last one removed", async () => {
+    const root = mkdtempSync(join(tmpdir(), "dartify-differential-date-"));
+    roots.push(root);
+    const files = [join(root, "*.d.ts")];
+    const outDir = join(root, "out");
+    const write = (name: string, text: string) => writeFileSync(join(root, name), text);
+    const edit = (name: string, apply: (text: string) => string) =>
+      write(name, apply(readFileSync(join(root, name), "utf8")));
+    write("a.d.ts", "export declare function load(): Promise<string>;\n");
+    write("b.d.ts", "export declare function plain(): number;\n");
+    const session = new WatchSession({ files, outDir });
+
+    // `support`: whether the shared support library exists after the edit.
+    const edits: { name: string; run: () => void; touched: string[]; support: boolean }[] = [
+      {
+        name: "a Date use is added to a library of a program that already uses support (Promise)",
+        run: () => edit("b.d.ts", (text) => `${text}export declare function when(): Date;\n`),
+        touched: ["b.d.ts"],
+        support: true,
+      },
+      {
+        name: "the Promise use is removed: the support library stays for the Date use",
+        run: () => write("a.d.ts", "export declare function load(): string;\n"),
+        touched: ["a.d.ts"],
+        support: true,
+      },
+      {
+        name: "a second library uses Date, nullable",
+        run: () => edit("a.d.ts", (text) => `${text}export declare function maybe(): Date | null;\n`),
+        touched: ["a.d.ts"],
+        support: true,
+      },
+      {
+        name: "the first library stops using Date: the second still does",
+        run: () => write("b.d.ts", "export declare function plain(): number;\n"),
+        touched: ["b.d.ts"],
+        support: true,
+      },
+      {
+        name: "the last Date use is removed: no library uses support, the support file goes",
+        run: () => write("a.d.ts", "export declare function load(): string;\n"),
+        touched: ["a.d.ts"],
+        support: false,
+      },
+      {
+        name: "a Date use comes back: the support file is back",
+        run: () => edit("b.d.ts", (text) => `${text}export declare function when(): Date[];\n`),
+        touched: ["b.d.ts"],
+        support: true,
+      },
+      {
+        name: "a script file augments Date: one extension on JSDate, imported from the support library",
+        run: () => write("c.d.ts", "interface Date {\n  shifted(): Date;\n}\ndeclare function nextDay(d: Date): Date;\n"),
+        touched: ["c.d.ts"],
+        support: true,
+      },
+      {
+        name: "a member is added to the augmentation",
+        run: () => edit("c.d.ts", replace("  shifted(): Date;\n", "  shifted(): Date;\n  readonly epochDays: number;\n")),
+        touched: ["c.d.ts"],
+        support: true,
+      },
+      {
+        name: "the Date use in the module is removed: the augmentation alone keeps the support file",
+        run: () => write("b.d.ts", "export declare function plain(): number;\n"),
+        touched: ["b.d.ts"],
+        support: true,
+      },
+      {
+        name: "the augmentation is removed: nothing uses support",
+        run: () => write("c.d.ts", "declare function nextDay(d: number): number;\n"),
+        touched: ["c.d.ts"],
+        support: false,
+      },
+      {
+        name: "a library declares its own JSDate while another uses Date",
+        run: () => {
+          write("c.d.ts", "export declare class JSDate { label: string }\nexport declare function mine(d: Date): JSDate;\n");
+          edit("a.d.ts", (text) => `${text}export declare function stamp(): Date;\n`);
+        },
+        touched: ["c.d.ts", "a.d.ts"],
+        support: true,
+      },
+      { name: "identical rewrite", run: () => edit("c.d.ts", (text) => text), touched: ["c.d.ts"], support: true },
+    ];
+
+    await expectEquivalent(await session.build(), files, outDir, "initial build");
+    for (const step of edits) {
+      step.run();
+      const build = await session.build(step.touched.map((name) => join(root, name)));
+      await expectEquivalent(build, files, outDir, step.name);
+      const hasSupport = [...build.files.keys()].some((path) => path.endsWith("dartify_support.dart"));
+      expect(hasSupport, `${step.name}: support library present`).toBe(step.support);
+    }
+  }, 120_000);
+
   /** Edits real corpora, comparing every incremental build with a cold one. */
   async function runCorpus(source: string, inputs: string[], edits: Edit[]) {
     const root = mkdtempSync(join(tmpdir(), "dartify-differential-corpus-"));

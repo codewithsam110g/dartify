@@ -33,8 +33,8 @@ Measured on this repository's corpora (Dart SDK 3.13, `package:js` 0.6.7):
 | Leaflet (`leaflet.d.ts` + `geojson.d.ts`) | 0 errors, 0 warnings (was 239 issues) |
 | three.js (`Three.Core.d.ts`, 420 libraries) | 0 errors, 0 warnings (was 8,342 errors) |
 | js_facade_gen reference cases (90) | **67 parity, 16 deliberately improved, 2 differ, 5 out of scope** — all analyzer-clean |
-| dart2js runtime probe | overloads, rest arguments, named constructors, extension renames, index operators, anonymous factories, promises |
-| 1,655-file stress corpus | no throws, no returned errors, no emission-error markers |
+| dart2js runtime probe | overloads, rest arguments, named constructors, extension renames, index operators, anonymous factories, promises, the JavaScript `Date` both ways (local and UTC), assertion functions, classes TypeScript cannot construct |
+| 1,704-file stress corpus | no throws, no returned errors, no emission-error markers |
 
 The only analyzer output on these sets is the expected `dart:html`
 deprecation info.
@@ -69,6 +69,26 @@ deprecation info.
   barrels, and a renamed export gets its public name (see
   [Modules, barrels and runtime paths](#modules-barrels-and-runtime-paths)).
 - `Promise<T>` is a typed interop class: `await load().toFuture()`.
+- **A JavaScript `Date` is a `JSDate`**, with explicit conversion to and from
+  `DateTime` ([details](#the-javascript-date)), instead of a `DateTime` that
+  yields `NaN` under dart2js.
+- **Construction TypeScript forbids is forbidden in Dart.** A class whose
+  constructors are all `private` or `protected` (its own, or inherited by a
+  subclass that declares none) is an `abstract` class with no constructor:
+  `Private()` fails analysis, while instances from other APIs and static
+  factories still bind. A subclass that declares a public constructor stays
+  concrete.
+- **A constructor type on an interface says what was dropped.** An interface
+  that only describes a constructor (`interface Maker { new (n: number): Box }`
+  with no value of its own) cannot be called through a type in Dart: it is an
+  opaque class, not an object-literal class, and each one is reported as
+  `CONSTRUCT_SIGNATURE_UNSUPPORTED` (counted by default, itemized with `-lv`).
+  A value that has the construct signature (`declare var X: { new (): X }`) is
+  bound as a constructor as before.
+- **Assertion functions return `void`.** `asserts x is T`, `asserts x` and
+  `asserts this is T` return nothing when they hold and throw when they do not,
+  so a Dart caller cannot read a `bool` that JavaScript never returns. Type
+  guards (`x is T`, `this is T`) stay `bool`.
 
 ## Getting started
 
@@ -242,12 +262,61 @@ The extension works on values that are the JavaScript value itself. A list from
 JavaScript or a Dart list literal under dart2js is an array, so `Array.prototype`
 additions reach it; a `List` made another way (an unmodifiable view, a
 `ListBase` subclass) is not. A Dart closure is not a JavaScript function, so an
-extension on `Function` reaches functions that came from JavaScript. `Date` is
-not covered: a Dart `DateTime` is not a JavaScript `Date`, so `interface Date`
-stays an ordinary merged global, as do `Promise` (a generated class, not an SDK
-type) and every lib type with no Dart mapping (`Math`, an
-`HTMLElementTagNameMap` of your own entries): a class holding only the members
-the project declares.
+extension on `Function` reaches functions that came from JavaScript.
+
+`interface Date { … }` is an extension too, on the generated `JSDate` (see
+[The JavaScript `Date`](#the-javascript-date)), because a Dart `DateTime` is not
+a JavaScript `Date` and an extension on it would compile and then throw:
+
+```dart
+extension DateAugment on JSDate {
+  JSDate shifted(num days) => callMethod<JSDate>(this, "shifted", [days]);
+}
+```
+
+Its constructor and static members (the `DateConstructor` side, such as
+`declare var Date: { new (label: string): Date; … }`) are not bound and are
+reported as `AUGMENTATION_MEMBER_UNSUPPORTED`. `Promise` (a generated class,
+not an SDK type) and every lib type with no Dart mapping (`Math`, an
+`HTMLElementTagNameMap` of your own entries) stay an ordinary merged global: a
+class holding only the members the project declares.
+
+### The JavaScript `Date`
+
+A TypeScript `Date` is a JavaScript `Date` in Dart: the generated class
+`JSDate`, never a `DateTime`. `package:js` does not convert between them, so a
+`DateTime` in a binding compiles, analyzes clean and then reads `NaN` or hands
+JavaScript an object that is not a `Date`.
+
+```dart
+@JS("Date")
+class JSDate {
+  external factory JSDate(num millisecondsSinceEpoch);
+  factory JSDate.fromDateTime(DateTime value);        // to the millisecond
+  external num getTime();
+  external String toISOString();
+}
+extension JSDateToDateTime on JSDate {
+  DateTime toDateTime({bool isUtc = false});          // StateError for an Invalid Date
+}
+```
+
+- **Both ways.** `created.toDateTime()` (local time) or
+  `toDateTime(isUtc: true)` makes a `DateTime`; `JSDate.fromDateTime(value)`
+  makes the `JSDate` to hand to JavaScript. `JSDate(ms)` builds one from
+  milliseconds since the epoch; it takes exactly one argument, because an
+  omitted one would reach JavaScript as `new Date(undefined)`, an Invalid Date.
+- **An Invalid Date** (`new Date(NaN)`) has no instant: `toDateTime()` throws a
+  `StateError` naming it.
+- **Nothing more is bound.** The rest of the ES `Date` surface is reached by
+  converting to `DateTime`, or by augmenting `interface Date` yourself (above).
+  The value side (`DateConstructor`, `typeof Date`) is not part of this binding.
+- **One class per program.** Every use of `Date` (plain, `Date | null`, in a
+  list, a generic argument or an alias) is the same `JSDate`. In a run that
+  writes several libraries it lives once in `dartify_support.dart` and every
+  library that uses it imports and re-exports it with its conversion; a single
+  library states it inline. Your own `JSDate` is never captured: the generated
+  class takes another name.
 
 ### What counts as input, and when a run fails
 
@@ -293,6 +362,22 @@ The common invocation shapes work unchanged:
 
 Unknown flags are rejected.
 
+**Where the generated Dart differs from js_facade_gen's.** dartify matches the
+reference tool where that serves users and departs from it on purpose where the
+reference is wrong at run time or less safe; each departure is recorded
+(`test/conformance/ledger.json`, or a decision for a design-level one):
+
+- `Date` is `JSDate`, not `DateTime`. js_facade_gen maps `Date` to `DateTime`,
+  which only worked under Dartium's `dart:js` conversion; `package:js` under
+  dart2js never converts. Moving existing bindings means replacing `DateTime`
+  with `JSDate` at the interop boundary and converting with `toDateTime()` /
+  `JSDate.fromDateTime` ([details](#the-javascript-date)).
+
+Constructors TypeScript forbids, constructor-only interfaces and assertion
+functions are not among js_facade_gen's reference cases; what dartify generates
+for them, and the other improvements, is described under "Strictly better than
+the tool it replaces".
+
 The generated libraries need `package:js` in your `pubspec.yaml`:
 
 ```yaml
@@ -313,7 +398,7 @@ pnpm test:dart            # dart analyze baseline + dart2js runtime probe (needs
 pnpm test:e2e             # generated bindings run against real h3-js, three and leaflet (needs Dart)
 pnpm test:incremental     # watch mode must equal a cold build after every scripted edit
 pnpm bench                # watch rebuild latency per corpus, each build verified
-pnpm test:stress          # the full 1,654-file corpus (opt-in, minutes)
+pnpm test:stress          # the full 1,704-file corpus (opt-in, minutes)
 pnpm exec tsc --noEmit
 pnpm build
 ```

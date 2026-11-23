@@ -48,6 +48,43 @@ declare namespace probe {
     instance: string;
   }
   const Config: { readonly version: string };
+
+  /** A JavaScript Date crosses the boundary as a JSDate, never as a DateTime (HD-24). */
+  function epoch(ms: number): Date;
+  function dateInfo(d: Date): string;
+  function invalid(): Date;
+  function maybeDate(present: boolean): Date | null;
+  function dates(): Date[];
+
+  /** Assertions return nothing when they hold and throw when they do not (DAR-015). */
+  function assertString(x: unknown): asserts x is string;
+  function assertTruthy(x: unknown): asserts x;
+  function isString(x: unknown): x is string;
+
+  /** TypeScript forbids `new Private()`: Dart gets no constructor either (CA-16). */
+  class Private {
+    private constructor();
+    readonly x: number;
+    static instance(): Private;
+  }
+  function makePrivate(): Private;
+
+  /** A protected constructor: abstract in Dart, and a subclass with its own constructor still compiles. */
+  class Guarded {
+    protected constructor(n: number);
+    readonly n: number;
+  }
+  class Derived extends Guarded {
+    constructor();
+  }
+  function makeGuarded(): Guarded;
+}
+
+/** An augmentation of the JavaScript Date becomes an extension on JSDate (HD-24). */
+interface Date {
+  shifted(days: number): Date;
+  readonly epochDays: number;
+  tag?: string;
 }
 
 declare const enum Mode {

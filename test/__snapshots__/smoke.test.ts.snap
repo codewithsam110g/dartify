@@ -384,8 +384,7 @@ import 'leaflet.dart' as leaflet;
 @JS("L.version")
 external String get version;
 
-@JS()
-@anonymous
+@JS("L.Anon_Class_method_0_extend_return_intersection_0")
 abstract class Anon_Class_method_0_extend_return_intersection_0 {}
 
 @JS("L.Class")
@@ -1660,7 +1659,7 @@ typedef DoneCallback = void Function([Error_6a2353 error, HtmlElement tile]);
 @JS()
 @anonymous
 abstract class Anon_InternalTiles_indexSig_0_value {
-  external factory Anon_InternalTiles_indexSig_0_value({bool? active, required Coords coords, required bool current, required HtmlElement el, DateTime? loaded, bool? retain});
+  external factory Anon_InternalTiles_indexSig_0_value({bool? active, required Coords coords, required bool current, required HtmlElement el, JSDate? loaded, bool? retain});
   external bool? get active;
   external set active(bool? value);
   external Coords get coords;
@@ -1669,8 +1668,8 @@ abstract class Anon_InternalTiles_indexSig_0_value {
   external set current(bool value);
   external HtmlElement get el;
   external set el(HtmlElement value);
-  external DateTime? get loaded;
-  external set loaded(DateTime? value);
+  external JSDate? get loaded;
+  external set loaded(JSDate? value);
   external bool? get retain;
   external set retain(bool? value);
 }
@@ -2409,8 +2408,7 @@ abstract class ControlOptions {
   external set position(ControlPosition? value);
 }
 
-@JS()
-@anonymous
+@JS("L.Anon_Control_method_0_extend_return_intersection_0")
 abstract class Anon_Control_method_0_extend_return_intersection_0 {}
 
 @JS("L.Control")
@@ -3557,6 +3555,32 @@ typedef GeojsonPolygonOrGeojsonMultiPolygon = dynamic;
 /// A JavaScript union of \`Icon | DivIcon\`; Dart has no union types.
 typedef IconOrDivIcon = dynamic;
 
+/// A JavaScript \`Date\`. Dart's \`DateTime\` is a different object: convert with
+/// \`toDateTime()\`, and to a \`JSDate\` with \`JSDate.fromDateTime\`.
+@JS("Date")
+class JSDate {
+  /// The date \`millisecondsSinceEpoch\` after 1970-01-01T00:00:00Z.
+  external factory JSDate(num millisecondsSinceEpoch);
+
+  /// The JavaScript \`Date\` of the same instant, to the millisecond.
+  factory JSDate.fromDateTime(DateTime value) => JSDate(value.millisecondsSinceEpoch);
+
+  external num getTime();
+  external String toISOString();
+}
+
+extension JSDateToDateTime on JSDate {
+  /// This instant as a \`DateTime\` (local time unless \`isUtc\`). Throws a \`StateError\`
+  /// for an Invalid Date, which has no instant.
+  DateTime toDateTime({bool isUtc = false}) {
+    final time = getTime();
+    if (time.isNaN) {
+      throw StateError('Cannot convert an invalid JavaScript Date to a DateTime: $this');
+    }
+    return DateTime.fromMillisecondsSinceEpoch(time.toInt(), isUtc: isUtc);
+  }
+}
+
 /// A JavaScript union of \`JS$Map | LayerGroup\`; Dart has no union types.
 typedef JSMapOrLayerGroup = dynamic;
 
@@ -3691,8 +3715,7 @@ external set mutable_var(String value);
 
 typedef Callable = bool Function(num n);
 
-@JS()
-@anonymous
+@JS("Constructable")
 abstract class Constructable {}
 
 @JS()

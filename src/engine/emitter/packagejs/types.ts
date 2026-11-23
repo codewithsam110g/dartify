@@ -5,6 +5,7 @@ import { BROWSER_TYPES } from "./browserTypes";
 import { LibraryPlan, isSupportToken, supportBase } from "./library";
 import { ProgramIndex } from "./program";
 import type { RoutePlan } from "./routes";
+import { jsDateExtensionName, renderJSDate } from "./support";
 import { codeSpan, dartString } from "./text";
 
 /**
@@ -611,40 +612,41 @@ interface CoreType {
   name: string;
   /** How many leading TypeScript type parameters are the Dart type's own type arguments. */
   typeArgs: number;
-  /**
-   * Whether a Dart value of this type is the JavaScript value itself, so that
-   * `js_util` reaches the lib type's members through it. A Dart `DateTime` is
-   * not a JavaScript `Date`: an extension on it would compile and then throw.
-   */
-  jsBacked: boolean;
 }
 
 /**
  * The TypeScript lib types the core lowering maps to a Dart core type. Both
  * the lowering of a reference (`host`) and the question of whether an
  * augmentation extends an SDK type (`sdkMapping`) read this one table. Not in
- * it: `Promise`/`PromiseLike` (a per-library generated class, not an SDK type)
- * and `Partial`/`Required`/`Readonly`/`NonNullable` (lib type aliases, which an
+ * it: `Promise`/`PromiseLike` and `Date` (generated per-program classes, not
+ * SDK types: `promiseSupport`, `dateSupport`) and
+ * `Partial`/`Required`/`Readonly`/`NonNullable` (lib type aliases, which an
  * interface cannot augment).
  */
 const CORE_TYPES: ReadonlyMap<string, CoreType> = new Map([
-  ["Array", { name: "List", typeArgs: 1, jsBacked: true }],
-  ["ReadonlyArray", { name: "List", typeArgs: 1, jsBacked: true }],
-  ["Date", { name: "DateTime", typeArgs: 0, jsBacked: false }],
-  ["Boolean", { name: "bool", typeArgs: 0, jsBacked: true }],
-  ["Number", { name: "num", typeArgs: 0, jsBacked: true }],
-  ["String", { name: "String", typeArgs: 0, jsBacked: true }],
-  ["Object", { name: "Object", typeArgs: 0, jsBacked: true }],
-  ["Function", { name: "Function", typeArgs: 0, jsBacked: true }],
+  ["Array", { name: "List", typeArgs: 1 }],
+  ["ReadonlyArray", { name: "List", typeArgs: 1 }],
+  ["Boolean", { name: "bool", typeArgs: 0 }],
+  ["Number", { name: "num", typeArgs: 0 }],
+  ["String", { name: "String", typeArgs: 0 }],
+  ["Object", { name: "Object", typeArgs: 0 }],
+  ["Function", { name: "Function", typeArgs: 0 }],
 ]);
 
-/** The Dart SDK type a host (lib) type is lowered to, from either table (HD-23). */
+/**
+ * The library name of a type the backend generates instead of taking from the
+ * Dart SDK. A JavaScript `Date` is a generated `JSDate` (HD-24): a Dart
+ * `DateTime` is not the JavaScript object, so it can neither carry a `Date`
+ * across the interop boundary nor have `js_util` reach its members.
+ */
+export const GENERATED_LIBRARY = "dartify:generated";
+
+/** The Dart type a host (lib) type is lowered to, from the tables (HD-23, HD-24). */
 export interface SdkMapping {
   library: string;
   name: string;
   /** See `CoreType.typeArgs`; platform classes are never generic in Dart. */
   typeArgs: number;
-  jsBacked: boolean;
 }
 
 /** Whether a host identity maps to a Dart SDK platform class. */
@@ -659,10 +661,11 @@ export function isPlatformType(identity: IRHostTypeIdentity): boolean {
  */
 export function sdkMapping(identity: IRHostTypeIdentity): SdkMapping | undefined {
   if (identity.family !== "typescript") return undefined;
+  if (identity.qualifiedName === "Date") return { library: GENERATED_LIBRARY, name: "JSDate", typeArgs: 0 };
   const coreType = CORE_TYPES.get(identity.qualifiedName);
   if (coreType) return { library: "dart:core", ...coreType };
   const platform = platformMapping(identity);
-  return platform ? { ...platform, typeArgs: 0, jsBacked: true } : undefined;
+  return platform ? { ...platform, typeArgs: 0 } : undefined;
 }
 
 export function platformMapping(
@@ -692,6 +695,8 @@ function host(type: IRType, identity: IRHostTypeIdentity, context: EmitContext):
       return nullable(plain(`${core(coreType.name, context)}${written}`), type.isNullable);
     }
     switch (identity.qualifiedName) {
+      case "Date":
+        return nullable(plain(dateSupport(context)), type.isNullable);
       case "Promise":
       case "PromiseLike":
         return nullable(plain(`${promiseSupport(context)}<${arg(0)}>`), type.isNullable);
@@ -724,6 +729,25 @@ function host(type: IRType, identity: IRHostTypeIdentity, context: EmitContext):
     written,
     `TypeScript host type ${codeSpan(written)} (${identity.libraries[0] ?? identity.family}) has no Dart mapping.`,
   );
+}
+
+/**
+ * The `JSDate` interop class for the JavaScript `Date` (HD-24): the shared
+ * support library's in a multi-library run, otherwise one stated in this
+ * library under a name nothing in it takes. Every lowering of the lib `Date`
+ * (a plain, nullable, list, union, generic or alias use, and the receiver of
+ * its augmentation) comes through here.
+ */
+export function dateSupport(context: EmitContext): string {
+  const shared = sharedName(context, "JSDate");
+  if (shared) return shared;
+  return context.plan.support({
+    key: "host:Date",
+    base: "JSDate",
+    dynamicLike: false,
+    companions: (name) => [jsDateExtensionName(name)],
+    render: (name) => renderJSDate(name, jsDateExtensionName(name)),
+  });
 }
 
 /** The per-library `Promise<T>` interop class (js_facade_gen §2.16). */

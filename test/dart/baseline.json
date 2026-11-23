@@ -33,6 +33,11 @@
     "globals_split": {
       "INFO DEPRECATED_MEMBER_USE": 1
     },
+    "runtime_shared": {},
+    "dates_inline": {},
+    "dates_shared": {},
+    "dates_augment": {},
+    "construction": {},
     "consumers": {}
   }
 }

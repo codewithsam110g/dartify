@@ -22,9 +22,11 @@ import { BROWSER_TYPES } from "./browserTypes";
 import { codeSpan, dartDocLines, dartString } from "./text";
 import {
   core as coreName,
+  dateSupport,
   EmitContext,
   emitType,
   emitTypeParams,
+  GENERATED_LIBRARY,
   listElementOf,
   REST_ARITY,
   restElement,
@@ -39,6 +41,7 @@ export interface EmitDiagnostic {
   code:
     | "ANONYMOUS_DEFAULT_NOT_BOUND"
     | "AUGMENTATION_MEMBER_UNSUPPORTED"
+    | "CONSTRUCT_SIGNATURE_UNSUPPORTED"
     | "CONST_ENUM_MEMBER_WITHOUT_VALUE"
     | "HERITAGE_DROPPED"
     | "NATIVE_NAME_CONFLICT";
@@ -1017,20 +1020,53 @@ function constructorLines(
   return lines;
 }
 
-/** Constructor signatures a subclass inherits when it declares none. */
-function inheritedConstructors(
+/**
+ * What a Dart caller may construct a class with, and whether TypeScript
+ * forbids construction altogether.
+ */
+interface ConstructorPlan {
+  /** Public constructor signatures: the class's own, or inherited when it declares none. */
+  callable: IRConstructSignature[];
+  /**
+   * The class has TypeScript constructors (its own, or the ones it inherits)
+   * and none is public: `new C()` is a TypeScript error, so Dart must not get
+   * a constructor either (the implicit one would build a Dart object that
+   * bypasses the JavaScript constructor).
+   */
+  forbidden: boolean;
+  /** The visibility that forbids it, for the doc comment. */
+  hiddenBy?: "private" | "protected";
+}
+
+/**
+ * Constructor signatures of a class, with a subclass that declares none
+ * inheriting its superclass's, visibility included: TypeScript lets a subclass
+ * of a `protected constructor` class declare a public one, but a subclass
+ * without one stays as hidden as its parent. `protected` is not callable from
+ * outside the hierarchy, which is all a Dart caller is.
+ */
+function constructorPlan(
   declaration: IRClass,
   context: EmitContext,
   seen = new Set<IRClass>(),
-): IRConstructSignature[] {
-  if (seen.has(declaration)) return [];
+): ConstructorPlan {
+  if (seen.has(declaration)) return { callable: [], forbidden: false };
   seen.add(declaration);
-  const own = declaration.constructors.filter((ctor) => ctor.visibility !== "private");
-  if (declaration.constructors.length > 0) return own;
-  if (!declaration.extends) return [];
+  if (declaration.constructors.length > 0) {
+    const callable = declaration.constructors.filter(
+      (ctor) => ctor.visibility !== "private" && ctor.visibility !== "protected",
+    );
+    if (callable.length > 0) return { callable, forbidden: false };
+    // Private wins the label: a class with any private constructor is never extended.
+    const hiddenBy = declaration.constructors.some((ctor) => ctor.visibility === "private")
+      ? "private"
+      : "protected";
+    return { callable, forbidden: true, hiddenBy };
+  }
+  if (!declaration.extends) return { callable: [], forbidden: false };
   const target = heritageTarget(declaration.extends, context);
-  if (target?.facet.ir.kind !== IRDeclKind.Class) return [];
-  return inheritedConstructors(target.facet.ir as IRClass, context, seen);
+  if (target?.facet.ir.kind !== IRDeclKind.Class) return { callable: [], forbidden: false };
+  return constructorPlan(target.facet.ir as IRClass, context, seen);
 }
 
 // ---------------------------------------------------------------------------
@@ -1055,10 +1091,10 @@ export function emitClass(
 
   const sink: MemberSink = { body: [], extension: [], topLevel: [] };
   const scoped = memberContext(declaration, inner);
-  const constructors = inheritedConstructors(declaration, inner);
-  if (constructors.length > 0) {
-    sink.body.push(...constructorLines(name, constructors, scoped.context, true));
-  } else if (declaration.constructors.length === 0) {
+  const constructors = constructorPlan(declaration, inner);
+  if (constructors.callable.length > 0) {
+    sink.body.push(...constructorLines(name, constructors.callable, scoped.context, true));
+  } else if (!constructors.forbidden) {
     sink.body.push(`  external ${name}();`);
   }
   const options: MemberOptions = {
@@ -1158,13 +1194,20 @@ export function emitClass(
   }
   emitIndexSignatures(declaration.indexSignatures, sink, inner);
 
+  // A class TypeScript cannot construct is abstract, as an interface is (E-35):
+  // Dart refuses `Name()`, instances from other APIs still bind, and a subclass
+  // in any library still compiles (a private named constructor would not).
+  const abstract = declaration.isAbstract || constructors.forbidden;
   const lines = [
     ...docs(declaration),
+    ...(constructors.forbidden
+      ? [`/// Not constructible from Dart: its TypeScript constructor is ${constructors.hiddenBy}.`]
+      : []),
     ...droppedHeritageComment(heritage),
     jsAnnotation(path),
-    `${declaration.isAbstract ? "abstract " : ""}class ${name}${typeParams}${heritageText(heritage)} {`,
-    ...sink.body,
-    "}",
+    ...(sink.body.length === 0
+      ? [`${abstract ? "abstract " : ""}class ${name}${typeParams}${heritageText(heritage)} {}`]
+      : [`${abstract ? "abstract " : ""}class ${name}${typeParams}${heritageText(heritage)} {`, ...sink.body, "}"]),
   ];
   appendExtension(lines, name, typeParams, typeArgs, sink.extension);
   lines.push(...sink.topLevel);
@@ -1361,7 +1404,13 @@ export function emitInterface(
   }
   emitIndexSignatures(declaration.indexSignatures, sink, scoped.context);
 
-  const header = hasRuntimeBinding ? [jsAnnotation(path)] : ["@JS()", "@anonymous"];
+  // `@anonymous` says the value is an object literal. A type-only interface
+  // with a construct signature describes a constructor function instead, which
+  // Dart cannot call through a type: it is bound as an opaque class at its own
+  // path and the dropped construction is reported (HD-11). Without
+  // `@anonymous` dart2js's native-name rule applies to it like any bound class.
+  const constructible = hasRuntimeBinding ? undefined : constructSignatureOwner(declaration, scoped.context);
+  const header = hasRuntimeBinding || constructible ? [jsAnnotation(path)] : ["@JS()", "@anonymous"];
   const opening = `abstract class ${name}${typeParams}${heritageText(heritage)}`;
   const lines = [
     ...docs(declaration),
@@ -1379,9 +1428,41 @@ export function emitInterface(
         name,
         message: `${name}: ${text} has no Dart class to inherit from`,
       })),
-      ...(hasRuntimeBinding ? nativeConflict(path, name) : []),
+      ...(constructible
+        ? [{
+            code: "CONSTRUCT_SIGNATURE_UNSUPPORTED" as const,
+            name,
+            message:
+              constructible === declaration
+                ? `${name}: its construct signature is not bound; Dart cannot call a constructor through a type, so ${name} is an opaque class`
+                : `${name}: the construct signature it inherits from ${constructible.name} is not bound; Dart cannot call a constructor through a type, so ${name} is an opaque class`,
+          }]
+        : []),
+      ...(hasRuntimeBinding || constructible ? nativeConflict(path, name) : []),
     ],
   };
+}
+
+/**
+ * The interface that supplies a construct signature to `declaration`: itself,
+ * or the nearest interface it extends that has one (TypeScript inherits
+ * construct signatures through `extends`). Undefined when there is none.
+ */
+function constructSignatureOwner(
+  declaration: IRInterface,
+  context: EmitContext,
+  seen = new Set<IRInterface>(),
+): IRInterface | undefined {
+  if (declaration.constructSignatures.length > 0) return declaration;
+  if (seen.has(declaration)) return undefined;
+  seen.add(declaration);
+  for (const parent of declaration.extends) {
+    const target = heritageTarget(parent, context);
+    if (target?.facet.ir.kind !== IRDeclKind.Interface) continue;
+    const owner = constructSignatureOwner(target.facet.ir as IRInterface, context, seen);
+    if (owner) return owner;
+  }
+  return undefined;
 }
 
 /** The element type of a rest parameter (`...parts: string[]`), `any` when unknown. */
@@ -1471,7 +1552,7 @@ const JS_UTIL_FUNCTIONS = ["callMethod", "getProperty", "setProperty"] as const;
 
 /**
  * A global declaration that adds members to a lib type the backend lowers to a
- * Dart SDK type (HD-22, HD-23):
+ * Dart SDK type, or to the generated `JSDate` for `Date` (HD-22, HD-23, HD-24):
  *
  *     interface Window { myProp: string; ping(n?: number): boolean }
  *     interface Array<T> { second(): T }
@@ -1492,11 +1573,15 @@ export function emitAugmentation(facet: SymbolFacet, context: EmitContext): Emit
   const mapped = sdkMapping(declaration.hostAugmentation!)!;
   const name = `${dartName(declaration)}Augment`;
   const diagnostics: EmitDiagnostic[] = [];
+  // Where the extended type comes from, for messages: `Window (dart:html)`, or
+  // the `JSDate` the backend generates.
+  const mappedLabel =
+    mapped.library === GENERATED_LIBRARY ? `${mapped.name} (generated)` : `${mapped.name} (${mapped.library})`;
   const unsupported = (what: string) =>
     diagnostics.push({
       code: "AUGMENTATION_MEMBER_UNSUPPORTED",
       name: declaration.name,
-      message: `${declaration.name}: ${what} cannot be added to ${mapped.name} (${mapped.library}) and is not bound`,
+      message: `${declaration.name}: ${what} cannot be added to ${mappedLabel} and is not bound`,
     });
 
   // The extension's own members are in scope in its body, so a member named
@@ -1523,7 +1608,11 @@ export function emitAugmentation(facet: SymbolFacet, context: EmitContext): Emit
     return parameter ? (parameter.dartName ?? parameter.name) : "dynamic";
   });
   const sdkType =
-    mapped.library === "dart:core" ? coreName(mapped.name, context) : context.plan.importName(mapped.library, mapped.name);
+    mapped.library === GENERATED_LIBRARY
+      ? dateSupport(context)
+      : mapped.library === "dart:core"
+        ? coreName(mapped.name, context)
+        : context.plan.importName(mapped.library, mapped.name);
   const receiver = typeArguments.length > 0 ? `${sdkType}<${typeArguments.join(", ")}>` : sdkType;
 
   const getProperty = context.plan.importName("package:js/js_util.dart", "getProperty");
@@ -1677,9 +1766,9 @@ export function emitAugmentation(facet: SymbolFacet, context: EmitContext): Emit
 
   const lines =
     body.length === 0
-      ? [`// ${declaration.name} adds nothing Dart can express to ${mapped.name} (${mapped.library}).`]
+      ? [`// ${declaration.name} adds nothing Dart can express to ${mappedLabel}.`]
       : [
-          `/// Members this project adds to \`${mapped.name}\` (${mapped.library}), which TypeScript merges into the host type.`,
+          `/// Members this project adds to \`${mapped.name}\` (${mapped.library === GENERATED_LIBRARY ? "generated" : mapped.library}), which TypeScript merges into the host type.`,
           `extension ${name}${emitTypeParams(declaration.typeParams, scope)} on ${receiver} {`,
           ...body,
           "}",

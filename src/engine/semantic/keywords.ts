@@ -91,6 +91,7 @@ export const DART_BACKEND_RESERVED_NAMES = new Set([
   "Object",
   "Record",
   "Set",
+  "StateError",
   "String",
   "anonymous",
   "bool",

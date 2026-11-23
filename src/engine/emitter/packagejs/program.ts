@@ -212,17 +212,18 @@ export function isShapeCandidate(facet: SymbolFacet): boolean {
 
 /**
  * The lib type a global declaration adds members to, when the backend lowers it
- * to a Dart SDK type from either of its tables (HD-22, HD-23): such a
- * declaration becomes an extension on the SDK type and no Dart type of its own.
+ * to a Dart SDK type from either of its tables, or to the generated `JSDate`
+ * (HD-22, HD-23, HD-24): such a declaration becomes an extension on that type
+ * and no Dart type of its own.
  * It is an interface, or the class the semantic pass built from the interface
- * and its value companion. A lib type with no SDK type is not covered; its
+ * and its value companion. A lib type with no Dart type is not covered; its
  * project declaration is an ordinary global.
  */
 export function sdkAugmentation(facet: SymbolFacet): IRHostTypeIdentity | undefined {
   if (!facet.emit) return undefined;
   if (facet.ir.kind !== IRDeclKind.Interface && facet.ir.kind !== IRDeclKind.Class) return undefined;
   const identity = (facet.ir as IRInterface | IRClass).hostAugmentation;
-  return identity && sdkMapping(identity)?.jsBacked ? identity : undefined;
+  return identity && sdkMapping(identity) ? identity : undefined;
 }
 
 export function enumValueType(declaration: IREnum): "num" | "String" | "Object" {

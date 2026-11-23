@@ -462,13 +462,12 @@ describe("a global that augments a core-mapped lib type becomes an extension on 
     expect(sdkMapping({ ...identity("Array"), family: "node" })).toBeUndefined();
   });
 
-  test("lib types that lower to no SDK type keep the ordinary merged class: Date, Promise, Math", async () => {
+  test("lib types that lower to no SDK type keep the ordinary merged class: Promise, Math", async () => {
     await withTestProgram(
       {
         "none.d.ts": [
-          // A Dart DateTime is not a JavaScript Date (a js_util call on it throws), and
-          // Promise lowers to a per-library generated class: neither is an SDK type to extend.
-          "interface Date { shifted(): Date }",
+          // Promise lowers to a per-library generated class, not an SDK type to extend; Math
+          // has no Dart type at all. (Date has its own generated class: HD-24, see js-date.test.ts.)
           "interface Promise<T> { tap(): Promise<T> }",
           "interface Math { clamp(x: number): number }",
         ].join("\n"),
@@ -476,7 +475,7 @@ describe("a global that augments a core-mapped lib type becomes an extension on 
       {},
       ({ dart, diagnostics }) => {
         const text = dart.get("none.d.ts")!;
-        expect(classesOf(text).sort()).toEqual(["Date", "Math", "Promise"]);
+        expect(classesOf(text).sort()).toEqual(["Math", "Promise"]);
         expect(text).not.toContain("Augment");
         expect(diagnostics.filter((line) => line.includes("AUGMENTATION"))).toEqual([]);
       },

@@ -193,8 +193,16 @@ implements the decision and may not reopen it without a superseding HD.
 - **Ref:** D-09, D-10, HG-4
 
 ### HD-26: Keys package:js cannot express as an @JS path
-- **Status:** Accepted
+- **Status:** Refined by HD-27
 - **Scope:** area: types
 - **Date:** 2026-11-23
 - **Decision:** **A member whose JavaScript key `package:js` cannot express as an `@JS` path is bound through `js_util` with its exact key** (`PLN-006`, `PLN-007`, found in HG-5; agreed 2026-11-23), never through an `@JS` string. `package:js` reads `@JS("a.b")` as the nested path `o["a"]["b"]`, so a key containing a dot (`"a.b"`, numeric `1.5`) binds the wrong property silently; and dart2js crashes compiling a static or enum binding whose path has a segment that is not a JavaScript identifier (`E.light-blue`, `E.16`). Instance members with such a key move to a generated extension on the class, with `js_util` getters, setters (not `readonly`) and methods typed by the usual lowering and HD-23's runtime-safe list handling, as augmentation extensions already are (HD-22). Static members and enum members with such a key are top-level accessors that read the owner's JavaScript object (bound by its own valid `@JS` path) and then the exact key through `js_util`. Keys `package:js` can express keep today's `@JS` annotation, so existing output does not change. Proof is runtime (D-14): dart2js reads, writes and calls each form against a JavaScript object that has a decoy at the nested or misread path.
 - **Ref:** HD-22, HD-23, D-09, D-14
+
+### HD-27: Export routes package:js cannot express
+- **Status:** Accepted
+- **Scope:** area: types
+- **Date:** 2026-11-23
+- **Decision:** **Refines HD-26 to declarations: no generated `@JS` string holds a path segment that is not a JavaScript identifier** (`PLN-009`, found in HG-5 fix1; agreed 2026-11-23). Under a root, a top-level value, function or class whose export route (HD-17) has such a segment (`export { f as "simple-alias" }` → `Root.simple-alias`, which dart2js cannot compile) is reached through `js_util` from the longest valid prefix of its path, as HD-26 already reads an owner object: a function as a top-level function calling the property, a variable as a top-level getter and setter (not for `const`/`readonly`), a class through non-external factories that construct it (`callConstructor`) and its statics as HD-26 accessors; the class keeps a valid `@JS` annotation of its own for typing. Declarations whose route is expressible keep today's `@JS` path, so existing output does not change. Proof is runtime (D-14) under dart2js, bare and under `--js-root`.
+- **Supersedes:** HD-26 (refines it; the reason is in the Decision line above)
+- **Ref:** HD-17, HD-26, D-14

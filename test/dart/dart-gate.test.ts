@@ -68,8 +68,9 @@ export const FIXTURE_SETS: Record<string, string[]> = {
   // def_files/synthetic/construction/README.md.
   construction: ["base", "sub"].map((name) => `def_files/synthetic/construction/${name}.d.ts`),
   // Generic type environments (DAR-009, DAR-010, DAR-011, DAR-021, CA-26): the findings' triggers and
-  // the variants of the site classes, with consumer files; see def_files/synthetic/generics/README.md.
-  generics: ["triggers", "defaults", "inherit", "nullable", "literals", "thisgeneric", "names"].map(
+  // the variants of the site classes, nullable function aliases and generic construct signatures (HD-25), with
+  // consumer files; see def_files/synthetic/generics/README.md.
+  generics: ["triggers", "defaults", "inherit", "nullable", "literals", "thisgeneric", "names", "constructors", "constructors_sub"].map(
     (name) => `def_files/synthetic/generics/${name}.d.ts`,
   ),
   generics_augment: ["def_files/synthetic/generics/augment/augment.d.ts"],
@@ -222,7 +223,8 @@ describe.skipIf(!ENABLED)("Dart acceptance gate", () => {
 
   test("generic bindings reject what TypeScript rejects", () => {
     // The calls TypeScript refuses for the generic findings' triggers and their variants (DAR-009,
-    // DAR-010, DAR-011, DAR-021, CA-26) must fail analysis too; each file marks the lines in its
+    // DAR-010, DAR-011, DAR-021, CA-26), nullable function aliases and generic construct
+    // signatures (HD-25) must fail analysis too; each file marks the lines in its
     // comments. The calls TypeScript accepts are `generic_consumers` in the census above, so a
     // broken import cannot pass for a failure.
     mkdirSync(join(root, "negative_generics"), { recursive: true });
@@ -246,6 +248,18 @@ describe.skipIf(!ENABLED)("Dart acceptance gate", () => {
     }
     const argument = "ERROR ARGUMENT_TYPE_NOT_ASSIGNABLE";
     expect(codes).toEqual({
+      // Generic construct signatures (HD-25): `Pair(String a, int b)` is wrong twice.
+      "constructors.dart": [
+        `7 ${argument}`,
+        `8 ${argument}`,
+        `8 ${argument}`,
+        `9 ${argument}`,
+        `10 ${argument}`,
+        `11 ${argument}`,
+        "12 ERROR LIST_ELEMENT_TYPE_NOT_ASSIGNABLE",
+      ],
+      // A callback of the wrong type, and null for the alias that is not nullable.
+      "function_alias.dart": [`6 ${argument}`, `7 ${argument}`],
       "trigger_default_pair.dart": [`6 ${argument}`],
       "trigger_hoisted_literal.dart": [`6 ${argument}`],
       "trigger_inherited_constructor.dart": [`6 ${argument}`],

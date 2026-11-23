@@ -34,7 +34,7 @@ Measured on this repository's corpora (Dart SDK 3.13, `package:js` 0.6.7):
 | three.js (`Three.Core.d.ts`, 420 libraries) | 0 errors, 0 warnings (was 8,342 errors) |
 | js_facade_gen reference cases (90) | **67 parity, 16 deliberately improved, 2 differ, 5 out of scope** — all analyzer-clean |
 | dart2js runtime probe | overloads, rest arguments, named constructors, extension renames, index operators, anonymous factories, promises, the JavaScript `Date` both ways (local and UTC), assertion functions, classes TypeScript cannot construct |
-| 1,712-file stress corpus | no throws, no returned errors, no emission-error markers |
+| 1,714-file stress corpus | no throws, no returned errors, no emission-error markers |
 
 The only analyzer output on these sets is the expected `dart:html`
 deprecation info.
@@ -62,7 +62,12 @@ deprecation info.
   keeps its arguments (`Maybe<String>`), an inline object type that uses an
   enclosing type parameter becomes a generic declaration over it, and `this`
   in a generic class is the class with its own type parameters
-  (`Gen<T> clone()`). Dart rejects the calls TypeScript rejects.
+  (`Gen<T> clone()`). A nullable function alias stays nullable
+  (`typedef Cb<T> = void Function(T x)?;`), and a generic construct signature
+  (`declare var Foo: { new <U>(x: U): Foo<U> }`) is a typed constructor
+  (`Foo(T x)`): a type parameter its return type does not tie to the class's is
+  a documented typedef and a `CONSTRUCTOR_TYPE_PARAMETER_DEGRADED` diagnostic.
+  Dart rejects the calls TypeScript rejects.
 - **Correct runtime dispatch.** Overloads keep exact signatures (`f_1`, `f_2`
   bound to JavaScript `f`), overloaded constructors become named factories,
   rest parameters reach JavaScript as separate arguments, enums cannot be
@@ -407,7 +412,7 @@ pnpm test:dart            # dart analyze baseline + dart2js runtime probe (needs
 pnpm test:e2e             # generated bindings run against real h3-js, three and leaflet (needs Dart)
 pnpm test:incremental     # watch mode must equal a cold build after every scripted edit
 pnpm bench                # watch rebuild latency per corpus, each build verified
-pnpm test:stress          # the full 1,712-file corpus (opt-in, minutes)
+pnpm test:stress          # the full 1,714-file corpus (opt-in, minutes)
 pnpm exec tsc --noEmit
 pnpm build
 ```

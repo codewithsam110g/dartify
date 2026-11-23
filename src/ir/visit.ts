@@ -31,6 +31,14 @@ export function forEachIRType(
   declaration: IRDeclaration,
   visit: (type: IRType) => void,
 ): void {
+  forEachIRTypeIn(declaration, visit);
+}
+
+/** Visits every IRType inside any IR value: a signature, a parameter list, a type. */
+export function forEachIRTypeIn(
+  root: object,
+  visit: (type: IRType) => void,
+): void {
   // IR is an acyclic tree (it is structured-cloneable and the parser builds
   // fresh nodes), so no visited-set is needed on this hot path.
   function walk(node: unknown): void {
@@ -52,5 +60,5 @@ export function forEachIRType(
     }
   }
 
-  walk(declaration);
+  walk(root);
 }

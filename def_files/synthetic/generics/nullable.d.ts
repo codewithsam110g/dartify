@@ -13,6 +13,28 @@ export interface Slot<T> {
   maybe?: Maybe<string>;
 }
 
+// Nullable function aliases keep their `| null` and `| undefined` in the typedef: a
+// caller may pass null for the callback TypeScript allows to be null.
+export type Handler<T> = ((x: T) => void) | null;
+export type Done = (() => void) | undefined;
+export type Both<T> = ((x: T, ...rest: number[]) => T) | null | undefined;
+export type Generic = (<U>(x: U) => U) | null;
+export type Plain<T> = (x: T) => void;
+export type Chained = Handler<string> | null;
+export declare function on<U>(
+  handler: Handler<U>,
+  done: Done,
+  both: Both<string>,
+  generic: Generic,
+  plain: Plain<U>,
+  chained: Chained,
+): Handler<U> | undefined;
+export interface Hooks {
+  before: Handler<string>;
+  after?: Done;
+  strict: Plain<number> | null;
+}
+
 // `dynamic` aliases: a mapped type, `any`, a distinct-member union, a nullable
 // one that is still a union.
 export type Mapped<T> = { [K in keyof T]: T[K] };

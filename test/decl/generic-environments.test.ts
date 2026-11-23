@@ -320,6 +320,89 @@ describe("DAR-010: a nullable alias keeps its arguments, a dynamic one drops the
   });
 });
 
+describe("a nullable function alias keeps its nullability (DAR-010's class)", () => {
+  test("the trigger: a generic function | null is a nullable typedef, and use sites add no second ?", async () => {
+    const text = await dart(
+      [
+        "export type Cb<T> = ((x: T) => void) | null;",
+        "export declare function on<U>(cb: Cb<U>, opt?: Cb<string>): Cb<U> | undefined;",
+        "export interface Hooks { before: Cb<string>; after?: Cb<number> }",
+      ].join("\n"),
+    );
+    expect(text).toContain("typedef Cb<T> = void Function(T x)?;");
+    expect(text).toContain("external Cb<U> on<U>(Cb<U> cb, [Cb<String> opt]);");
+    expect(text).toContain("external factory Hooks({required Cb<String> before, Cb<num> after});");
+    expect(text).not.toContain("Cb<String>?");
+    expect(text).not.toContain("Cb<U>?");
+  });
+
+  test("every form of the alias that could drop its null or undefined", async () => {
+    const text = await dart(
+      [
+        // Non-generic, `| undefined`, both, rest parameters, a generic function type.
+        "export type Plain = (() => void) | null;",
+        "export type Undef = (() => void) | undefined;",
+        "export type Both<T> = ((x: T, ...rest: number[]) => T) | null | undefined;",
+        "export type Generic = (<U>(x: U) => U) | null;",
+        // Not nullable: unchanged.
+        "export type Strict<T> = (x: T) => void;",
+        // An alias of a nullable alias adds no second `?`; a nullable use of a strict one adds it.
+        "export type Chained = Plain | null;",
+        "export type Loose = Strict<number> | null;",
+      ].join("\n"),
+    );
+    expect(text).toContain("typedef Plain = void Function()?;");
+    expect(text).toContain("typedef Undef = void Function()?;");
+    expect(text).toMatch(/typedef Both<T> = T Function\(T x, \[num rest1, num rest2, num rest3, num rest4, num rest5\]\)\?;/);
+    expect(text).toContain("typedef Generic = U Function<U>(U x)?;");
+    expect(text).toContain("typedef Strict<T> = void Function(T x);");
+    expect(text).toContain("typedef Chained = Plain;");
+    expect(text).toContain("typedef Loose = Strict<num>?;");
+  });
+
+  test("forms that already kept their null: a union of functions, a callable interface, a tuple, the public name", async () => {
+    const text = await dart(
+      [
+        "export type Fns = (() => void) | ((x: number) => void) | null;",
+        "export interface Callable { (x: number): void }",
+        "export type CallableOrNull = Callable | null;",
+        "export type Tup = [() => void, number] | null;",
+        "export type Cb<T> = ((x: T) => void) | null;",
+        "export { Cb as PublicCb };",
+      ].join("\n"),
+    );
+    // A degraded union is a `dynamic` typedef, which admits null by itself.
+    expect(text).toContain("typedef Fns = dynamic;");
+    expect(text).toContain("typedef CallableOrNull = Callable?;");
+    expect(text).toContain("typedef Tup = List<Object?>?;");
+    expect(text).toContain("typedef PublicCb<T> = Cb<T>;");
+  });
+
+  test("a recursive function alias is a dynamic typedef and drops its arguments (D-23)", async () => {
+    const text = await dart(
+      [
+        "export type Rec<T> = (x: Rec<T>, y: T) => void;",
+        "export type RecNull<T> = ((x: RecNull<T>, y: T) => void) | null;",
+        "export declare function f<U>(a: Rec<U>, b: RecNull<U>): void;",
+      ].join("\n"),
+    );
+    expect(text).toContain("typedef Rec<T> = dynamic;");
+    expect(text).toContain("typedef RecNull<T> = dynamic;");
+    expect(text).toContain("external void f<U>(Rec a, RecNull b);");
+  });
+
+  test("a nullable function alias used with a generic function's own parameter keeps it; a dynamic alias drops it", async () => {
+    const text = await dart(
+      [
+        "export type Cb<T> = ((x: T) => void) | null;",
+        "export type Mapped<T> = { [K in keyof T]: T[K] };",
+        "export declare function f<P>(a: Cb<P>, b: Mapped<P>): void;",
+      ].join("\n"),
+    );
+    expect(text).toContain("external void f<P>(Cb<P> a, Mapped b);");
+  });
+});
+
 describe("DAR-011: a hoisted object type is generic over the type parameters it uses", () => {
   test("the audit's trigger: f<T>(x: {value: T}) and Box<T> share one declaration, passed T", async () => {
     const text = await dart(

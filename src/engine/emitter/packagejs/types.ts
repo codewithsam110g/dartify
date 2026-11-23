@@ -6,6 +6,7 @@ import { LibraryPlan, isSupportToken, supportBase } from "./library";
 import { ProgramIndex, TypeTarget } from "./program";
 import type { RoutePlan } from "./routes";
 import { jsDateExtensionName, renderJSDate } from "./support";
+import { typedefCycle } from "./typedefs";
 import { codeSpan, dartString } from "./text";
 
 /**
@@ -493,6 +494,9 @@ function aliasLowering(
   context: EmitContext,
   seen: Set<string>,
 ): AliasLowering {
+  // A typedef that refers back to itself is emitted as `dynamic` (Dart rejects the
+  // cycle), whatever its right-hand side says: a recursive function alias too.
+  if (typedefCycle(target.facet, context)) return OPAQUE;
   return irLowering(
     (target.facet.ir as IRTypeAlias).type,
     context,
@@ -852,6 +856,29 @@ function promiseSupport(context: EmitContext): string {
       `extension ${name}ToFuture<T> on ${name}<T> {`,
       `  Future<T> toFuture() => ${promiseToFuture}<T>(this);`,
       "}",
+    ],
+  });
+}
+
+/**
+ * The named, documented `dynamic` typedef for a type parameter of a construct
+ * signature that no type parameter of the class stands for (HD-25). Dart
+ * constructors cannot be generic. The unresolved-reference fallback would call it
+ * a missing type, which it is not: it is a lexical parameter of the signature.
+ */
+export function constructorTypeParameter(
+  context: EmitContext,
+  owner: string,
+  ownerKey: string,
+  parameter: string,
+): string {
+  return context.plan.support({
+    key: `constructor-type-parameter:${ownerKey}.${parameter}`,
+    base: supportBase("", `${owner} constructor ${parameter}`),
+    dynamicLike: true,
+    render: (name) => [
+      `/// Type parameter ${codeSpan(parameter)} of a TypeScript construct signature of ${codeSpan(owner)}: a Dart constructor cannot declare type parameters, and the signature's return type does not tie it to one of the class's.`,
+      `typedef ${name} = dynamic;`,
     ],
   });
 }

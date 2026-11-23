@@ -1,6 +1,6 @@
 # HG-4 brief: type and class fidelity
 
-**Status:** In progress (Phases A and B done 2026-11-23; fix1 proposed)
+**Status:** In progress (Phases A, B and fix1 done 2026-11-23; awaiting the user's review and `/d3-merge HG-4`)
 **Implementer:** a fresh `implementer` (agent default) for Phase A; Phase B by the same agent or a fresh one, the
 planner's call at the Phase A review.
 **Branch:** `hg-4`, in a worktree the planner creates from `refactor/orchestration`.
@@ -180,3 +180,5 @@ the source diff (5 files, +258/−64) and reproduced the leftovers below from th
   S5 3/3, Dart 7/7, incremental 10/10, e2e 3/3, build, stress 1,712 files, coverage 90.57 % lines. h3, S5 and the 90
   conformance cases byte-identical; Leaflet 31 lines, three.js 26 files (95 `this` lines, hoisted generics, 28 lines
   of unresolved `typedef … = dynamic` gone).
+- fix1 ([brief](HG-4-fix1.md), HD-25) done 2026-11-23: nullable function aliases keep `?` (`PLN-003`), generic construct
+  signatures map through the return type (`PLN-004`).

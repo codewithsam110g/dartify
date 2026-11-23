@@ -4,8 +4,10 @@ A signature must be written in the type-parameter environment it was declared in
 These inputs are the findings' triggers and the variants of the site classes:
 
 - `triggers.d.ts`: the five findings in one input, as the audits wrote them.
-- `defaults.d.ts`, `nullable.d.ts`, `inherit.d.ts`, `literals.d.ts`, `thisgeneric.d.ts`,
-  `names.d.ts`: one file per defect site, with its variants.
+- `defaults.d.ts`, `nullable.d.ts` (with the nullable function aliases), `inherit.d.ts`,
+  `literals.d.ts`, `thisgeneric.d.ts`, `names.d.ts`: one file per defect site, with its variants.
+- `constructors.d.ts`, `constructors_sub.d.ts`: generic construct signatures (HD-25) on a class,
+  mapped through the return type, degraded to a named typedef, and inherited by subclasses.
 - `augment/augment.d.ts`: a script file that augments `Array` and `Date` with members
   using `this` and inline object types.
 

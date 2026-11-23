@@ -97,6 +97,30 @@ const EDITS: Edit[] = [
   },
   { name: "generics: the alias becomes dynamic and drops its arguments", file: "base.d.ts", apply: replace("export type Maybe<T> = T | null;", "export type Maybe<T> = any;") },
   { name: "generics: a default now names an earlier parameter", file: "base.d.ts", apply: replace("export type Pair<A, B = A> =", "export type Pair<A, B = A[]> =") },
+  // A function alias gains `| null`, and a generic construct signature maps to its class (or stops doing so).
+  {
+    name: "generics: a function alias and a use of it",
+    file: "base.d.ts",
+    apply: (text) => `${text}\nexport type Handler<T> = (x: T) => void;\nexport declare function handle(h: Handler<string>): void;\n`,
+  },
+  {
+    name: "generics: the function alias becomes nullable",
+    file: "base.d.ts",
+    apply: replace("export type Handler<T> = (x: T) => void;", "export type Handler<T> = ((x: T) => void) | null;"),
+  },
+  {
+    name: "generics: a generic construct signature on a class",
+    file: "base.d.ts",
+    apply: (text) =>
+      `${text}\nexport interface Holder<T> {\n  v: T;\n}\nexport declare var Holder: {\n  new <U>(x: U): Holder<U>;\n};\n`,
+  },
+  {
+    name: "generics: a subclass inherits it through its heritage",
+    file: "derived.d.ts",
+    apply: (text) =>
+      `${text.replace("import { Animal,", "import { Animal, Holder,")}\nexport declare class HolderKid extends Holder<string> {}\n`,
+  },
+  { name: "generics: its return type no longer ties the parameter", file: "base.d.ts", apply: replace("new <U>(x: U): Holder<U>;", "new <U>(x: U): Holder<U[]>;") },
   {
     name: "files: import a new file",
     file: "derived.d.ts",

@@ -41,6 +41,14 @@
     "generics": {},
     "generics_augment": {},
     "consumers": {},
-    "generic_consumers": {}
+    "generic_consumers": {},
+    "text_hostile": {},
+    "text_hostile_root": {},
+    "text_keys": {},
+    "text_jsutil": {},
+    "text_jsutil_root": {},
+    "text_jsroutes": {},
+    "text_jsroutes_root": {},
+    "text_consumers": {}
   }
 }

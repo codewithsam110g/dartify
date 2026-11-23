@@ -126,6 +126,38 @@ The drop-in replacement for the archived `js_facade_gen`, targeting
   type parameter it does not tie to the class is a documented typedef with
   a counted `CONSTRUCTOR_TYPE_PARAMETER_DEGRADED` diagnostic (HD-25,
   `PLN-004`).
+- Doc comments can no longer turn into code: a lone CR, U+2028 or U+2029
+  in a JSDoc comment used to end the `///` comment and inject Dart
+  declarations that analyzed clean (`CA-32`, `DAR-022`). Every comment the
+  output writes from input text (docs, `// ERROR emitting`, the file name in
+  the header, public-name docs, `/* … */` type comments) goes through one
+  renderer per comment form.
+- A file named with `'`, `$`, `#`, `%`, `?`, a space or a non-ASCII letter is
+  imported and exported through a percent-encoded, escaped URI (`CA-11`,
+  `DAR-014`).
+- Private-use characters in input can no longer be read as the backend's
+  internal placeholders; they and bidirectional control characters appear as
+  `\u{e000}`-style escapes (`CA-12`).
+- A quoted or numeric property name binds the key JavaScript uses
+  (`"q\"t"` is `q"t`, `0x10` is `"16"`, `1e3` is `"1000"`), not its source
+  text; string literal types and string enum values carry the decoded value
+  (`DAR-013`, `T-11`). An export alias written as a string is decoded, and
+  `export { "a-b" as x } from` resolves.
+- Keys `package:js` cannot express are bound through `js_util` (HD-26,
+  `PLN-006`, `PLN-007`): an instance member whose key holds `.` or `,` or is
+  empty (which `package:js` read as a nested path, cut, or replaced) is a
+  member of the class's generated extension; a static or enum member named
+  `"light-blue"` or `16` (which crashed dart2js) is a top-level
+  `Owner_name` accessor. Output changes only for such keys (three.js
+  `GPUFeatureMap`).
+- Under `--js-root`, a value, function or class exported under a name that
+  is not a JavaScript identifier (`export { f as "simple-alias" }`) is reached
+  through `js_util` from the longest valid path prefix; it was
+  `Root.simple-alias`, which failed at run time or crashed dart2js (HD-27,
+  `PLN-009`). Its statics become `Owner_name` accessors, and Dart subclasses
+  of such a class compile.
+- Brackets in a type constraint's source text no longer hide a function from
+  its library's public names.
 
 ### package:js backend (S5)
 

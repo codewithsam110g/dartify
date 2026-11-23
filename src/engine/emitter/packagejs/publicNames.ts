@@ -5,9 +5,10 @@ import { IRDeclKind } from "@ir/declaration";
 import { IRTypeParam } from "@ir/signature";
 import { legalDartName } from "@engine/semantic/keywords";
 import { BackendDiagnostic, LibraryInput } from "../backend";
-import { emitFunction, emitVariable, jsPath } from "./declarations";
+import { emitFunction, emitVariable, jsSegments } from "./declarations";
 import { siblingUri } from "./library";
 import { ProgramIndex } from "./program";
+import { commentLines, dartString } from "./text";
 import { EmitContext, emitTypeParams, withTypeParams } from "./types";
 
 /** A Dart `export` directive; `show` is absent for an unfiltered `export *`. */
@@ -78,7 +79,7 @@ export function planPublicNames(
     const target = input.outputPathOfFile.get(targetFile);
     if (!target) return;
     const uri = siblingUri(input.outputPath, target);
-    comments.push(`// ${written}: import '${uri}' as ${alias};`);
+    comments.push(...commentLines("//", `${written}: import ${dartString(uri, "'")} as ${alias};`));
     diagnose(
       "NAMESPACE_REEXPORT_NOT_FORWARDED",
       alias,
@@ -94,7 +95,7 @@ export function planPublicNames(
     if (record.kind === "namespace") {
       if (record.targetFile) {
         namespaceComment(
-          `export * as ${record.alias} from '${record.specifier}'`,
+          `export * as ${exportListName(record.alias)} from '${record.specifier}'`,
           record.alias,
           record.targetFile,
         );
@@ -105,7 +106,7 @@ export function planPublicNames(
 
     for (const element of record.resolvedElements ?? []) {
       if (element.namespaceFile) {
-        namespaceComment(`export { ${element.name} }`, element.name, element.namespaceFile);
+        namespaceComment(`export { ${exportListName(element.name)} }`, element.name, element.namespaceFile);
         continue;
       }
       let namespaceRename = false;
@@ -187,8 +188,16 @@ export function planPublicNames(
   };
 }
 
+/**
+ * A name as an export list spells it: bare when it is an identifier, quoted
+ * otherwise (`export { x as "a-b" }`). The records carry the decoded name.
+ */
+function exportListName(name: string): string {
+  return /^[A-Za-z_$][\w$]*$/.test(name) ? name : JSON.stringify(name);
+}
+
 function describeElement(from: string, name: string, specifier: string | undefined): string {
-  const written = from === name ? name : `${from} as ${name}`;
+  const written = from === name ? exportListName(name) : `${exportListName(from)} as ${exportListName(name)}`;
   return `export { ${written} }${specifier === undefined ? "" : ` from '${specifier}'`}`;
 }
 
@@ -215,7 +224,10 @@ function aliasFor(
   target: AliasTarget,
 ): string[] | undefined {
   const { facet, fqn, aliasName } = target;
-  const doc = `/// Public name \`${target.publicName}\` of \`${facet.ir.name}\` (\`${target.written}\`).`;
+  const doc = commentLines(
+    "///",
+    `Public name \`${exportListName(target.publicName)}\` of \`${facet.ir.name}\` (\`${target.written}\`).`,
+  );
   const kind = facet.ir.kind;
 
   if (kind === IRDeclKind.Function || kind === IRDeclKind.Variable) {
@@ -224,10 +236,10 @@ function aliasFor(
     const scoped: EmitContext = {
       ...context,
       currentFQN: fqn,
-      pathOverride: own ?? jsPath(facet, { ...context, currentFQN: fqn }),
+      segmentsOverride: own ?? jsSegments(facet, { ...context, currentFQN: fqn }),
     };
     const emitted = kind === IRDeclKind.Function ? emitFunction(renamed, scoped) : emitVariable(renamed, scoped);
-    return [doc, ...emitted.lines.filter((line) => !line.startsWith("///"))];
+    return [...doc, ...emitted.lines.filter((line) => !line.startsWith("///"))];
   }
 
   // Types: class, interface, enum, type alias. Another name for the Dart type.
@@ -243,5 +255,5 @@ function aliasFor(
   const parameters = emitTypeParams(typeParams, inner);
   const args =
     typeParams.length > 0 ? `<${typeParams.map((parameter) => parameter.dartName ?? parameter.name).join(", ")}>` : "";
-  return [doc, `typedef ${aliasName}${parameters} = ${source}${args};`];
+  return [...doc, `typedef ${aliasName}${parameters} = ${source}${args};`];
 }

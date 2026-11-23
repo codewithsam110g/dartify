@@ -566,10 +566,17 @@ class SymbolGenerator {
           this.recordExport(filePath, {
             kind: "named",
             elements: declaration.getNamedExports().map((element) => {
-              const alias = element.getAliasNode()?.getText();
+              // `export { x as "a-b" }`: a string alias is read as its decoded value, like
+              // the name ts-morph reads from the same specifier (`"a\"b"` is `a"b`).
+              const aliasNode = element.getAliasNode();
+              const alias = aliasNode
+                ? ts.Node.isStringLiteral(aliasNode)
+                  ? aliasNode.getLiteralValue()
+                  : aliasNode.getText()
+                : undefined;
               return {
                 name: alias ?? element.getName(),
-                ...(alias ? { propertyName: element.getName() } : {}),
+                ...(alias !== undefined ? { propertyName: element.getName() } : {}),
                 isTypeOnly: element.isTypeOnly(),
               };
             }),

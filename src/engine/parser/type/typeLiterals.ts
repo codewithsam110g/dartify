@@ -11,6 +11,7 @@ import {
 import { IRDeclKind } from "@ir/declaration";
 import { ParseContext } from "@parser/context";
 import { nodeMetadata } from "@parser/metadata";
+import { bindingNameOf } from "@parser/propertyKey";
 import {
   parseCallSignature,
   parseConstructSignature,
@@ -49,7 +50,7 @@ export function handleTypeLiterals(
       );
       return {
         ...nodeMetadata(property),
-        name: property.getName(),
+        ...bindingNameOf(property),
         type: parseType(property.getTypeNode(), depth + 1, memberContext),
         isReadonly: property.isReadonly(),
         isOptional: property.hasQuestionToken(),
@@ -62,7 +63,7 @@ export function handleTypeLiterals(
     const memberContext = context.child(`method_${index}_${method.getName()}`);
     return {
       ...nodeMetadata(method),
-      name: method.getName(),
+      ...bindingNameOf(method),
       typeParams: parseTypeParameters(method, memberContext, depth),
       parameters: parseParameters(method, memberContext, depth),
       returnType: parseType(
@@ -101,7 +102,7 @@ export function handleTypeLiterals(
       );
       return {
         ...nodeMetadata(accessor),
-        name: accessor.getName(),
+        ...bindingNameOf(accessor),
         type: parseType(
           accessor.getReturnTypeNode(),
           depth + 1,
@@ -120,7 +121,7 @@ export function handleTypeLiterals(
       );
       return {
         ...nodeMetadata(accessor),
-        name: accessor.getName(),
+        ...bindingNameOf(accessor),
         parameter: parseParameter(
           accessor.getParameters()[0],
           memberContext,

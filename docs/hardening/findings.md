@@ -28,8 +28,8 @@ each row.
 | `CA-08` | Default CLI output omits link failures (missing/ambiguous type references) | low | Agree | R | — | HG-2 | Fixed (HG-2) |
 | `CA-09` | A bigint literal type with numeric separators (`1_000n`) aborts the whole run | low | Agree | R | — | HG-2 | Fixed (HG-2) |
 | `CA-10` | The CLI/programmatic path does not report TypeScript syntax errors; malformed input yields plausible output and exit 0 | low→high | Duplicate | M | HD-13, HD-16 | HG-2 | Duplicate of DAR-001; fixed (HG-2) |
-| `CA-11` | File names containing `'` or `$` produce invalid Dart import/export directives | low→medium | Agree | M | — | HG-5 | Open |
-| `CA-12` | Private-use characters in source text are interpreted as backend placeholder tokens | low | Agree | A | — | HG-5 | Open |
+| `CA-11` | File names containing `'` or `$` produce invalid Dart import/export directives | low→medium | Agree | M | — | HG-5 | Fixed (HG-5) |
+| `CA-12` | Private-use characters in source text are interpreted as backend placeholder tokens | low | Agree | A | — | HG-5 | Fixed (HG-5) |
 | `CA-13` | Link report memoisation misreports symbols inside a reference cycle | low→medium | Agree | R | — | HG-2 | Fixed (HG-2) |
 | `CA-14` | `.d.mts` / `.d.cts` inputs are silently dropped | low | Agree | R | HD-04 | HG-2 | Fixed (HG-2) |
 | `CA-15` | Watch mode computes its root directory by string prefix, not by path segment | low→medium | Agree | R | — | HG-7 | Open |
@@ -49,7 +49,7 @@ each row.
 | `CA-29` | The platform-type registry has no committed generator or SDK validation script | low | Agree | T | HD-10 | HG-8 | Open |
 | `CA-30` | The CLI is not invocation-compatible with js_facade_gen, and its semantics-changing flags are silently ignored | low | Agree | R | HD-07, HD-14, HD-15 | HG-2 | Fixed (HG-2) |
 | `CA-31` | Construct signatures on type-only interfaces are dropped without a diagnostic (and the class is marked `@anonymous`) | low | Agree | R | HD-11 | HG-4 | Fixed (HG-4) |
-| `CA-32` | A lone CR in JSDoc escapes the `///` comment and injects Dart declarations (found by the independent re-run and, independently, as codex `DAR-022`; it overturns the closing audit's "falsified" lone-CR row) | medium | Agree | M | — | HG-5 | Open |
+| `CA-32` | A lone CR in JSDoc escapes the `///` comment and injects Dart declarations (found by the independent re-run and, independently, as codex `DAR-022`; it overturns the closing audit's "falsified" lone-CR row) | medium | Agree | M | — | HG-5 | Fixed (HG-5) |
 | `CA-33` | The closing-audit registration corrupted this file: a `$`-pattern in the `CA-11` title spliced a copy of the header and every pre-CA row into that row, and `CA-30`/`CA-31` sit outside any table | low | Already fixed | D | — | — | Fixed (D3 adoption, `18a3b0b`) |
 | `DAR-001` | Filesystem compilation accepts malformed declarations and reports success | high | Agree | M | HD-13, HD-16 | HG-2 | Fixed (HG-2) |
 | `DAR-002` | Explicit input failures are silently dropped when another file is readable | medium | Agree | R | HD-04 | HG-2 | Fixed (HG-2) |
@@ -63,8 +63,8 @@ each row.
 | `DAR-010` | Nullable generic aliases discard their explicit type arguments | medium | Agree | R | — | HG-4 | Fixed (HG-4) |
 | `DAR-011` | Hoisted object literals lose enclosing generic parameters | medium | Agree | R | — | HG-4 | Fixed (HG-4) |
 | `DAR-012` | JavaScript Date is exposed as Dart DateTime without conversion | high | Duplicate | R | HD-02, HD-24 | HG-4 | Duplicate of CA-01; fixed (HG-4) |
-| `DAR-013` | Quoted member names keep TypeScript escape text instead of the decoded key | medium | Agree | R | — | HG-5 | Open |
-| `DAR-014` | Sibling Dart imports embed raw filenames as unescaped URIs | medium | Duplicate | M | — | HG-5 | Duplicate of CA-11 (union: adds `#`) |
+| `DAR-013` | Quoted member names keep TypeScript escape text instead of the decoded key | medium | Agree | R | — | HG-5 | Fixed (HG-5) |
+| `DAR-014` | Sibling Dart imports embed raw filenames as unescaped URIs | medium | Duplicate | M | — | HG-5 | Duplicate of CA-11 (union: adds `#`); fixed (HG-5) |
 | `DAR-015` | Assertion signatures are emitted as boolean-returning functions | medium | Agree | R | — | HG-4 | Fixed (HG-4) |
 | `DAR-016` | Watch cannot recover when a previously missing imported file is created | medium | Agree | R | — | HG-7 | Open |
 | `DAR-017` | Watch misses the transition from one emitted library to shared support | medium | Agree | R | — | HG-7 | Open |
@@ -72,9 +72,9 @@ each row.
 | `DAR-019` | Linker caches successful members of cycles before discovering a missing dependency | medium | Duplicate | R | — | HG-2 | Duplicate of CA-13; fixed (HG-2) |
 | `DAR-020` | Private-only constructors leave a public implicit Dart constructor | medium | Duplicate | R | — | HG-4 | Duplicate of CA-16; fixed (HG-4) |
 | `DAR-021` | Inherited constructors do not substitute superclass generic arguments | medium | Agree | R | — | HG-4 | Fixed (HG-4) |
-| `DAR-022` | Carriage-return-only JSDoc escapes the generated Dart comment | medium | Duplicate | M | — | HG-5 | Duplicate of CA-32 |
+| `DAR-022` | Carriage-return-only JSDoc escapes the generated Dart comment | medium | Duplicate | M | — | HG-5 | Duplicate of CA-32; fixed (HG-5) |
 | `DAR-023` | Watch CLI suppresses diagnostic warnings that one-shot mode reports | medium | Agree | R | — | HG-2 | Fixed (HG-2) |
-| `T-11` | String literal values are unquoted but not unescaped (`type/literals.ts:43`); same class as DAR-013 | low | Agree (inspection) | R | — | HG-5 | Open |
+| `T-11` | String literal values are unquoted but not unescaped (`type/literals.ts:43`); same class as DAR-013 | low | Agree (inspection) | R | — | HG-5 | Fixed (HG-5) |
 | `VFY-001` | The run-isolation test has no explicit timeout and fails under coverage instrumentation (32.8 s vs 30 s) | low | Agree | T | — | HG-1 | Fixed (HG-1) |
 | `VFY-002` | The CLI bundle inlines all of `package.json` (scripts, devDependencies) to read `version` | low | Agree | R | — | HG-1 | Fixed (HG-1) |
 | `PLN-001` | An overriding method's own type parameters are unbound in the overridden signature it restates (`covariant U Function(String) f`); found in HG-4 Phase B (P6 of DAR-009's class) | medium | Agree | R | D-24 | HG-4 | Fixed (HG-4) |
@@ -82,5 +82,10 @@ each row.
 | `PLN-003` | A nullable function alias drops its `\| null` / `\| undefined` (`type Cb<T> = ((x: T) => void) \| null` → non-nullable typedef); found in HG-4 Phase B (DAR-010's class) | low | Agree | R | — | HG-4 | Fixed (HG-4 fix1) |
 | `PLN-004` | A generic construct signature merged into a class emits `external Foo(U x)` plus `typedef U = dynamic` labelled "Unresolved TypeScript reference"; found in HG-4 Phase B (DAR-021's class) | low | Agree | R | HD-25 | HG-4 | Fixed (HG-4 fix1) |
 | `PLN-005` | A non-generic override of a generic method (`id(x: string): string` over `id<T>(x: T): T`) is an analyzer `invalid_override`; found in HG-4 Phase B, present at baseline (override arity, DAR-006's class) | medium | Agree | R | D-24 | HG-6 | Open |
+| `PLN-006` | An instance member whose key holds `.` or `,`, or is empty, binds the wrong property: `package:js` reads `@JS("a.b")` as `o["a"]["b"]`, cuts at `,`, and reads the Dart name for `""`; found in HG-5, present at baseline | medium | Agree | R | HD-26 | HG-5 | Fixed (HG-5 fix1) |
+| `PLN-007` | A static or enum member whose key is not a JavaScript identifier (`"light-blue"`, `16`) makes dart2js crash on its `@JS` path; found in HG-5, present at baseline (three.js `GPUFeatureMap`, ungated) | medium | Agree | R | HD-26 | HG-5 | Fixed (HG-5 fix1) |
+| `PLN-008` | Names that decode to one key or one Dart name collide: two source names binding one JavaScript key emit two members (`JS$a_u0062`, `JS$ab`), generated `library` names collide (`a b`, `a#b` → `library a_b;`); found in HG-5 | low | Agree | R | — | HG-6 | Open |
+| `PLN-009` | Under a root, a value, function or class exported under a non-identifier name binds `@JS("Root.simple-alias")`: functions and variables fail at run time, a class crashes dart2js; found in HG-5 fix1, present at baseline (HG-3 routes) | medium | Agree | R | HD-27 | HG-5 | Fixed (HG-5 fix2) |
+| `PLN-010` | A class whose only constructor is private, extending a class whose constructors take arguments, fails analysis (`no_default_super_constructor`); found in HG-5 fix2, present at baseline | low | Agree | R | — | HG-6 | Open |
 
-**Counts:** 64 rows = 48 distinct defects (3 high, 26 medium, 19 low) + 8 duplicates + `T-11` + 2 VFY + 5 PLN. Open: 24 · Fixed: 32 (`CA-33`; HG-1: `CA-17`–`CA-20`, `VFY-001`, `VFY-002`; HG-2: `CA-08`, `CA-09`, `CA-13`, `CA-14`, `CA-30`, `DAR-001`, `DAR-002`, `DAR-023`; HG-3: `DAR-003`, `CA-03`, `CA-06`, `CA-07`; HG-4: `CA-01`, `CA-16`, `CA-26`, `CA-31`, `DAR-009`, `DAR-010`, `DAR-011`, `DAR-015`, `DAR-021`, `PLN-001`–`PLN-004`) · Duplicate: 8 (`CA-10` and seven `DAR`); each duplicate closes with its twin. (Until HG-4 this line said 31 Open where 32 rows were Open; corrected 2026-11-23.)
+**Counts:** 69 rows = 48 distinct defects (3 high, 26 medium, 19 low) + 8 duplicates + `T-11` + 2 VFY + 10 PLN. Open: 21 · Fixed: 40 (`CA-33`; HG-1: `CA-17`–`CA-20`, `VFY-001`, `VFY-002`; HG-2: `CA-08`, `CA-09`, `CA-13`, `CA-14`, `CA-30`, `DAR-001`, `DAR-002`, `DAR-023`; HG-3: `DAR-003`, `CA-03`, `CA-06`, `CA-07`; HG-4: `CA-01`, `CA-16`, `CA-26`, `CA-31`, `DAR-009`, `DAR-010`, `DAR-011`, `DAR-015`, `DAR-021`, `PLN-001`–`PLN-004`; HG-5: `CA-32`, `CA-11`, `CA-12`, `DAR-013`, `T-11`, `PLN-006`, `PLN-007`, `PLN-009`) · Duplicate: 8 (`CA-10` and seven `DAR`); each duplicate closes with its twin. (Until HG-4 this line said 31 Open where 32 rows were Open; corrected 2026-11-23.)

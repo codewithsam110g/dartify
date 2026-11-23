@@ -57,7 +57,8 @@ export function handleLiteralType(node: ts.LiteralTypeNode, depth: number): IRTy
       return {
         kind: TypeKind.StringLiteral,
         name: TypeKind.StringLiteral,
-        literalValue: (literal as ts.StringLiteral).getText().slice(1, -1), // Remove quotes
+        // Decoded by the scanner (`"a\"b"` is `a"b`), not sliced out of the source text.
+        literalValue: (literal as ts.StringLiteral | ts.NoSubstitutionTemplateLiteral).getLiteralValue(),
         isNullable: false,
       };
 

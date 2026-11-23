@@ -26,7 +26,9 @@ Use the session scratchpad (or `$TMPDIR`), never a directory in the repo.
 ## Verify
 
 The only accepted output is `dart:html` / `dart:svg` deprecation `info` lines. Any error or warning is a defect. If
-`dart analyze` prints a stack trace, check the two `E-37` shapes first (D-23).
+`dart analyze` prints a stack trace, check the two `E-37` shapes first (D-23). The 3.13.5 analyzer also crashes
+(`Duplicate reference key: loadLibrary`) on a file named like `a#b.dart` against a persistent analysis cache, and on
+`a b.dart` beside `a%20b.dart` (`RS-23`): rerun with a fresh `HOME` (`HOME=$(mktemp -d) dart analyze`).
 
 ## Undo
 

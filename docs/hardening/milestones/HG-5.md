@@ -1,6 +1,6 @@
 # HG-5 brief: text and URI legality
 
-**Status:** Approved (2026-11-23)
+**Status:** Done (2026-11-23, merged into `refactor/orchestration`)
 **Implementer:** a fresh `implementer` (agent default).
 **Branch:** `hg-5`, in a worktree the planner creates from `refactor/orchestration`.
 **Decisions:** D-09, D-11, D-14, D-16, D-25, D-26, D-27. No new decision: each item below follows from these and from
@@ -76,4 +76,34 @@ None new.
 
 ## Planner rulings
 
+**Review (2026-11-23).** Planner reran `tsc` (clean), `pnpm test` (728/20) and `pnpm test:dart` (11/11); read the
+source diff (15 files, +285/−145, plus `markers.ts` and `parser/propertyKey.ts`). The implementer generated every
+fixture set, the 90 conformance cases and the 1,714 stress outputs on base and head: 0 of 2,302 differ.
+- Accepted: HG5-1 to HG5-7 as built. One rule for keys: the parser reads the key from the AST into `jsName` once, the
+  emitter never strips quotes; both `unquote` helpers are gone. `"a\u0062"` worked before only because a quoted name
+  always differed from its Dart name and the delimiters were its only syntax.
+- HG5-3 mechanism (escape the marker range at the three sinks `dartString`, `commentLines`, `blockComment`) accepted:
+  no code point is unavailable to input, so tokens cannot be made collision-free. The two same-class leaks fixed with it
+  (`$&`/`$'` in `String.replace`, brackets in a type comment hiding a public name) accepted.
+- Deviations accepted: the scanner's numeric text instead of ts-morph's `getLiteralValue()` (wrong for `1e21`); bidi
+  controls escaped like the markers (they draw analyzer warnings); factory and const-enum comments keep the source
+  spelling; export-list descriptions quote with `JSON.stringify`; a builder for hostile files instead of committed
+  files with lone CRs.
+- Issue 1 (a key with a dot binds a nested path) and issue 2 (a static or enum key that is not a JavaScript identifier
+  crashes dart2js): real, both present at baseline. Registered as `PLN-006` and `PLN-007`; the user agreed **HD-26**
+  and a fix round, [fix1](HG-5-fix1.md).
+- Issue 3 (computed literal keys `["a-b"]`): D-25 stands, no change; 0 corpus occurrences. Registered as a suggestion
+  (`RS-22`).
+- Issue 4 (Dart 3.13.5 analyzer crashes on `a#b.dart` with a persistent cache, and on `a b.dart` beside `a%20b.dart`):
+  not a dartify defect; the gate isolates them with its own `HOME`. Registered as a risk (`RS-23`) and noted in
+  `docs/procedures/dart-analyze-single-file.md` at merge.
+- Issue 5 (collisions after decoding: two source names binding one key as two members, `library` names colliding):
+  name allocation, registered as `PLN-008` for HG-6.
+- Planner findings: none at blocker or should-fix grade beyond `PLN-006`/`PLN-007`.
+
 ## History
+- Main round done 2026-11-23 (implementer report; checkpoint commit on `hg-5`). Gate: suite 728/20, S2 2/2, S3 2/2,
+  S4 54/54, S5 3/3, Dart 11/11, incremental 11/11, e2e 3/3, build, stress 1,715 files. No existing output changed.
+- fix1 ([brief](HG-5-fix1.md), HD-26): keys package:js cannot express bound through `js_util` (`PLN-006`, `PLN-007`).
+- fix2 ([brief](HG-5-fix2.md), HD-27): export routes with non-identifier segments through `js_util` (`PLN-009`).
+- Approved by the user and merged 2026-11-23 (`/d3-merge HG-5`); registers updated in the merge commit.

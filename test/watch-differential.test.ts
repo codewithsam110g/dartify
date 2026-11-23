@@ -45,6 +45,11 @@ interface Edit {
   apply: (text: string) => string;
   /** Files the edit creates (they become part of the program via imports). */
   creates?: Record<string, string>;
+  /**
+   * What the Dart output (every library, joined) must now say, besides equalling a cold build; the root the
+   * run generated under is given where there is one.
+   */
+  check?: (dart: string, jsRoot?: string) => void;
 }
 
 const replace = (from: string | RegExp, to: string) => (text: string) => {
@@ -149,6 +154,39 @@ const EDITS: Edit[] = [
   { name: "structural: the shape grows past the class", file: "other.d.ts", apply: replace("  readonly id?: string;\n", "  readonly id?: string;\n  readonly extra: number;\n") },
   { name: "structural: the class grows to fit again", file: "base.d.ts", apply: replace("  name: string;\n", "  name: string;\n  extra: number;\n  id?: string;\n") },
   { name: "no-op: identical rewrite", file: "base.d.ts", apply: (text) => text },
+  // Keys package:js cannot express (HD-26): a key is edited into one, and back. Statics and enum members become
+  // top-level accessors of their library and read their owner's object; an instance member moves into the class's
+  // extension, which every subclass's output depends on.
+  {
+    name: "keys: an instance key becomes a dotted one",
+    file: "base.d.ts",
+    apply: replace("  name: string;\n", '  "na.me": string;\n'),
+    check: (dart) => expect(dart).toContain('getProperty<String>(this, "na.me")'),
+  },
+  {
+    name: "keys: a static becomes a hyphenated one",
+    file: "base.d.ts",
+    apply: replace("  static count: number;\n", '  static "co-unt": number;\n'),
+    check: (dart) => expect(dart).toContain('getProperty<num>(_Animal$object, "co-unt")'),
+  },
+  {
+    name: "keys: an enum member becomes a hyphenated one",
+    file: "base.d.ts",
+    apply: replace("  Low,\n", '  "lo-w",\n'),
+    check: (dart) => expect(dart).toContain('getProperty<num>(_Level$object, "lo-w")'),
+  },
+  {
+    name: "keys: the instance key is an identifier again",
+    file: "base.d.ts",
+    apply: replace('  "na.me": string;\n', "  name: string;\n"),
+    check: (dart) => expect(dart).not.toContain('"na.me"'),
+  },
+  {
+    name: "keys: the static and the enum member are identifiers again",
+    file: "base.d.ts",
+    apply: (text) => text.replace('  static "co-unt": number;\n', "  static count: number;\n").replace('  "lo-w",\n', "  Low,\n"),
+    check: (dart) => expect(dart).not.toContain("$object"),
+  },
 ];
 
 /**
@@ -174,6 +212,28 @@ const EXPORT_EDITS: Edit[] = [
   { name: "exports: an import is exported (import, then export)", file: "barrel.d.ts", apply: (text) => `import { Level } from "./base";\n${text}export { Level as Tier };\n` },
   { name: "exports: a declaration is exported only under an alias", file: "other.d.ts", apply: (text) => `${text}declare function secret(): void;\nexport { secret as revealed };\n` },
   { name: "exports: that alias is renamed", file: "other.d.ts", apply: replace("secret as revealed", "secret as shown") },
+  // A name `package:js` cannot express as a path (HD-27): a route a root makes into `Root.se-cret`. The function
+  // and its second binding both move to js_util under a root, and back; bare, nothing changes.
+  {
+    name: "exports: the alias becomes a quoted name that is not an identifier",
+    file: "other.d.ts",
+    apply: replace("secret as shown", 'secret as "se-cret"'),
+    check: (dart, jsRoot) => {
+      if (!jsRoot) return;
+      expect(dart).toContain('callMethod<void>(_secret$object, "se-cret", [])');
+      expect(dart).toContain('callMethod<void>(_JS$se_cret$object, "se-cret", [])');
+      expect(dart).not.toContain(`@JS("${jsRoot}.se-cret")`);
+    },
+  },
+  {
+    name: "exports: the quoted name is an identifier again",
+    file: "other.d.ts",
+    apply: replace('secret as "se-cret"', "secret as shown"),
+    check: (dart, jsRoot) => {
+      expect(dart).not.toContain("se-cret");
+      if (jsRoot) expect(dart).toContain(`@JS("${jsRoot}.shown")`);
+    },
+  },
   { name: "exports: a namespace re-export is added", file: "barrel.d.ts", apply: (text) => `${text}export * as inner from "./other";\n` },
   { name: "exports: the namespace re-export is removed", file: "barrel.d.ts", apply: replace('export * as inner from "./other";\n', "") },
   { name: "exports: the renamed re-export is removed", file: "barrel.d.ts", apply: replace('export { unbox as aaUnboxed } from "./derived";\n', "") },
@@ -225,6 +285,7 @@ describe("watch mode equals a cold compilation after every edit", () => {
       writeFileSync(path, edit.apply(readFileSync(path, "utf8")));
       const build = await session.build([path, ...Object.keys(edit.creates ?? {}).map((name) => join(root, name))]);
       await expectEquivalent(build, files, outDir, edit.name);
+      edit.check?.([...build.files.values()].map((file) => file.content).join("\n"));
     }
   }, 120_000);
 
@@ -241,9 +302,66 @@ describe("watch mode equals a cold compilation after every edit", () => {
       const path = join(root, edit.file);
       writeFileSync(path, edit.apply(readFileSync(path, "utf8")));
       const changed = [path, ...Object.keys(edit.creates ?? {}).map((name) => join(root, name))];
-      await expectEquivalent(await session.build(changed), files, outDir, edit.name, jsRoot);
+      const build = await session.build(changed);
+      await expectEquivalent(build, files, outDir, edit.name, jsRoot);
+      edit.check?.([...build.files.values()].map((file) => file.content).join("\n"), jsRoot);
     }
   }
+
+  /**
+   * Libraries named with characters a URI or a Dart string treats specially (HG-5, `CA-11`, `DAR-014`): the
+   * imports one library writes for another are spelled from its file name, so an edit to that file must
+   * re-render, and re-spell, exactly what a cold build does.
+   */
+  test("edits to files named with a quote, a dollar, a hash, a percent, a space and a non-ASCII letter", async () => {
+    const root = mkdtempSync(join(tmpdir(), "dartify-differential-names-"));
+    roots.push(root);
+    const names = [
+      { file: "it's.d.ts", type: "Quote" },
+      { file: "cost$x.d.ts", type: "Cost" },
+      { file: "a#b.d.ts", type: "Hash" },
+      { file: "a%41b.d.ts", type: "Percent" },
+      { file: "a b.d.ts", type: "Space" },
+      { file: "\u00fc.d.ts", type: "Umlaut" },
+    ];
+    for (const { file, type } of names) writeFileSync(join(root, file), `export interface ${type} {\n  value: number;\n}\n`);
+    writeFileSync(
+      join(root, "main.d.ts"),
+      [
+        ...names.map(({ file, type }) => `import { ${type} } from "./${file.replace(/\.d\.ts$/, "")}";`),
+        ...names.map(({ type }) => `export declare function use${type}(x: ${type}): ${type};`),
+        "",
+      ].join("\n"),
+    );
+    const files = [...names.map(({ file }) => file), "main.d.ts"].map((file) => join(root, file));
+    const outDir = join(root, "out");
+    const session = new WatchSession({ files, outDir });
+    const edit = async (label: string, file: string, apply: (text: string) => string) => {
+      const path = join(root, file);
+      writeFileSync(path, apply(readFileSync(path, "utf8")));
+      const build = await session.build([path]);
+      await expectEquivalent(build, files, outDir, label);
+      return build;
+    };
+
+    const initial = await session.build();
+    await expectEquivalent(initial, files, outDir, "initial build");
+    const mainOf = (build: WatchBuild) => [...build.files].find(([path]) => path.endsWith("main.dart"))![1].content;
+    expect(mainOf(initial)).toContain("import 'a%23b.dart' show Hash;");
+    expect(mainOf(initial)).toContain("import 'it\\'s.dart' show Quote;");
+    expect(mainOf(initial)).toContain("import 'cost\\$x.dart' show Cost;");
+    expect(mainOf(initial)).toContain("import 'a%2541b.dart' show Percent;");
+    expect(mainOf(initial)).toContain("import 'a%20b.dart' show Space;");
+    expect(mainOf(initial)).toContain("import '%C3%BC.dart' show Umlaut;");
+
+    const grown = await edit("a member is added to the file named with a hash", "a#b.d.ts", replace("  value: number;\n", "  value: number;\n  extra: string;\n"));
+    expect([...grown.files].find(([path]) => path.endsWith("a#b.dart"))![1].content).toContain("String get extra");
+    await edit("the file named with a quote is rewritten", "it's.d.ts", (text) => `${text}export declare function more(): Quote;\n`);
+    await edit("the file named with a dollar gains an import of the file named with a space", "cost$x.d.ts", (text) => `import { Space } from "./a b";\n${text}export declare function link(x: Space): Cost;\n`);
+    const linked = await edit("main imports a name the hash file now exports", "main.d.ts", (text) => `${text}export declare function twice(x: Hash, y: Hash): void;\n`);
+    expect(mainOf(linked)).toContain("external void twice(Hash x, Hash y);");
+    await edit("the file named with a percent loses its member", "a%41b.d.ts", replace("  value: number;\n", ""));
+  }, 120_000);
 
   test("export-list edits, with a root", async () => {
     await runExportEdits("Root");

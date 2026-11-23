@@ -21,7 +21,7 @@ import { forEachIRTypeIn } from "@ir/visit";
 import { isCallableOnly, typedefCycle } from "./typedefs";
 import { aliasUnionDisplay, isPlatformType } from "./types";
 import { BROWSER_TYPES } from "./browserTypes";
-import { codeSpan, dartDocLines, dartString } from "./text";
+import { codeSpan, commentLines, dartDocLines, dartString } from "./text";
 import {
   constructorTypeParameter,
   core as coreName,
@@ -69,9 +69,12 @@ export function jsName(binding: IRBindingName): string {
   return binding.jsName ?? binding.name;
 }
 
+/**
+ * A computed key (`[Symbol.iterator]`): read from the name as written, because
+ * `jsName` is the decoded key, and `"[x]"` is an ordinary property named `[x]`.
+ */
 function isComputed(binding: IRBindingName): boolean {
-  const name = jsName(binding);
-  return name.startsWith("[") && name.endsWith("]");
+  return binding.name.startsWith("[") && binding.name.endsWith("]");
 }
 
 function isRenamed(binding: IRBindingName): boolean {
@@ -91,10 +94,37 @@ function isTopLevelStatic(
   return isRenamed(member) || options.inherited.has(jsName(member));
 }
 
-/** Removes the delimiting quotes of a quoted TypeScript name only (`E-13`). */
-function unquote(name: string): string {
-  const match = name.match(/^(['"`])([\s\S]*)\1$/);
-  return match ? match[2] : name;
+/**
+ * Whether `package:js` reads `@JS("<key>")` on an instance member as that key.
+ * Verified under dart2js for getters, setters and methods: every string works
+ * (spaces, quotes, `$`, line terminators, NUL, lone surrogates, `-`, `/`, `[`
+ * and the rest) except three. A key containing `.` is a nested path
+ * (`o["a"]["b"]`, and `.a` is `o[""]["a"]`); a key containing `,` is cut at the
+ * comma (`a,b` reads `o["a"]`); the empty key reads the member's Dart name.
+ * Those bind through `js_util` (HD-26).
+ */
+export function isInstanceKey(key: string): boolean {
+  return key !== "" && !key.includes(".") && !key.includes(",");
+}
+
+/**
+ * Whether a key is one segment of a dotted `@JS` path dart2js compiles as
+ * written: a plain identifier name. A static or enum member of any other name
+ * (`light-blue`, `16`, `q"t`, `a.b`) crashes the compiler as a path and is
+ * bound through `js_util` (HD-26).
+ */
+export function isPathSegment(key: string): boolean {
+  return /^[A-Za-z_$][\w$]*$/.test(key);
+}
+
+/**
+ * Whether the member is bound through `js_util`: its key cannot be an `@JS` name
+ * or path segment (HD-26), or it is a static of an owner whose own path cannot
+ * be an `@JS` path (HD-27), so no `@JS` string can name it.
+ */
+function needsJsUtil(member: IRBindingName & { isStatic: boolean }, options: MemberOptions): boolean {
+  if (member.isStatic) return options.staticsViaJsUtil === true || !isPathSegment(jsName(member));
+  return !isInstanceKey(jsName(member));
 }
 
 /** `a`, `a.b`: a specifier JavaScript can address as a property path. */
@@ -103,7 +133,9 @@ export function isJsPropertyPath(specifier: string): boolean {
 }
 
 /**
- * The JavaScript object path of a top-level facet.
+ * The JavaScript object path of a top-level facet, as segments: an export name
+ * is one segment whatever it holds (`"a.b"` is the key `a.b`), which a dotted
+ * string cannot say (HD-27).
  *
  * Under a root the path an input file exports the declaration under decides
  * (HD-17); a declaration none exports keeps `<root>.<local name>`. Without a
@@ -112,8 +144,8 @@ export function isJsPropertyPath(specifier: string): boolean {
  * any other specifier (`@scope/pkg`) cannot appear in an `@JS` string
  * (dart2js crashes on it), so those bind bare globals too (HD-20).
  */
-export function jsPath(facet: SymbolFacet, context?: EmitContext): string {
-  if (context?.pathOverride) return context.pathOverride;
+export function jsSegments(facet: SymbolFacet, context?: EmitContext): readonly string[] {
+  if (context?.segmentsOverride) return context.segmentsOverride;
   const routed = context?.currentFQN ? context.routes?.routed(context.currentFQN) : undefined;
   if (routed) return routed;
 
@@ -126,10 +158,36 @@ export function jsPath(facet: SymbolFacet, context?: EmitContext): string {
   const root = isGlobal ? undefined : isAmbientModule || facet.origin.fileIsModule ? context?.jsRoot : undefined;
   const segments = scopes.flatMap((scope) => {
     if (scope.kind === "global") return [];
-    if (scope.kind === "namespace") return scope.jsSegments.map(unquote);
-    return root === undefined && isJsPropertyPath(scope.specifier) ? [scope.specifier] : [];
+    if (scope.kind === "namespace") return scope.jsSegments;
+    return root === undefined && isJsPropertyPath(scope.specifier) ? scope.specifier.split(".") : [];
   });
-  return [...(root ? [root] : []), ...segments, unquote(jsName(facet.ir))].join(".");
+  return [...(root ? root.split(".") : []), ...segments, jsName(facet.ir)];
+}
+
+/** The dotted path a declaration binds, for every path whose segments are all identifiers (`jsSegments` says the rest). */
+export function jsPath(facet: SymbolFacet, context?: EmitContext): string {
+  return jsSegments(facet, context).join(".");
+}
+
+/**
+ * Whether `package:js` can bind a path as an `@JS` string: every segment is
+ * an identifier name. Any other (`Root.simple-alias`, `Root.a.b` for the key
+ * `a.b`) is reached through `js_util` (HD-27).
+ */
+export function isExpressiblePath(segments: readonly string[]): boolean {
+  return segments.every(isPathSegment);
+}
+
+/**
+ * The `@JS` path of a class whose real path `package:js` cannot express
+ * (HD-27): the path its declaration would have with no export route, which is
+ * valid. It only types the class; constructors and statics read the real path
+ * through `js_util`. It is under the root, so it never names a bare global
+ * that dart2js reserves for a native class.
+ */
+function typingPath(facet: SymbolFacet, context: EmitContext): string {
+  const own = jsSegments(facet, { ...context, routes: undefined, segmentsOverride: undefined });
+  return isExpressiblePath(own) ? own.join(".") : dartName(facet.ir);
 }
 
 function jsAnnotation(path: string, indent = ""): string {
@@ -137,11 +195,11 @@ function jsAnnotation(path: string, indent = ""): string {
 }
 
 function memberAnnotation(binding: IRBindingName, indent = "  "): string[] {
-  return isRenamed(binding) ? [jsAnnotation(unquote(jsName(binding)), indent)] : [];
+  return isRenamed(binding) ? [jsAnnotation(jsName(binding), indent)] : [];
 }
 
-function computedComment(binding: IRBindingName, indent = "  "): string {
-  return `${indent}// Unsupported computed JavaScript member preserved in IR: ${jsName(binding).replace(/\r?\n/g, " ")}`;
+function computedComment(binding: IRBindingName, indent = "  "): string[] {
+  return commentLines("//", `Unsupported computed JavaScript member preserved in IR: ${binding.name}`, indent);
 }
 
 function docs(node: { jsDoc?: string }, indent = ""): string[] {
@@ -201,11 +259,20 @@ interface MemberSink {
   body: string[];
   extension: string[];
   topLevel: string[];
+  /** The owner's JavaScript object, once a member that needs it has been written (`ownerObject`). */
+  ownerObject?: string;
 }
 
 interface MemberOptions {
   ownerDartName: string;
   ownerJsPath: string;
+  /** The owner's real path, segment by segment: what `ownerObject` reads (HD-26, HD-27). */
+  ownerSegments: readonly string[];
+  /**
+   * The owner's real path is not an `@JS` path (HD-27), so its `@JS` annotation
+   * only types it and every static member is a `js_util` accessor.
+   */
+  staticsViaJsUtil?: boolean;
   context: EmitContext;
   /**
    * Instance members inherited from project supertypes, by JavaScript name,
@@ -464,13 +531,44 @@ function propertyType(property: IRProperties, context: EmitContext): string {
     : emitType(property.type, context);
 }
 
+/**
+ * A member bound through `js_util` (HD-26): where its lines go, the Dart name
+ * it takes, and the site it reads from. An instance member is a member of the
+ * class's generated extension and reads `this`; a static or enum member is a
+ * top-level accessor of the owner's library, `Owner_name`, and reads the
+ * owner's JavaScript object.
+ */
+function jsUtilBinding(
+  member: IRBindingName & { isStatic: boolean },
+  sink: MemberSink,
+  options: MemberOptions,
+): { site: JsUtilSite; name: string; target: string[] } {
+  const { context } = options;
+  if (!member.isStatic) {
+    // The extension's body sees the on-type's members unqualified: a member of the class
+    // named like a `js_util` function must not capture the call (as in an augmentation).
+    for (const fn of JS_UTIL_FUNCTIONS) if (context.shadowed?.has(fn)) context.plan.declare(fn);
+    return { site: jsUtilSite(context, context, "  ", "this"), name: dartName(member), target: sink.extension };
+  }
+  const name = `${options.ownerDartName}_${dartName(member)}`;
+  context.plan.declarePublic(name);
+  return { site: jsUtilSite(context, context, "", ownerObject(sink, options)), name, target: sink.topLevel };
+}
+
 function emitProperty(
   property: IRProperties,
   sink: MemberSink,
   options: MemberOptions,
 ): void {
   if (isComputed(property)) {
-    sink.body.push(computedComment(property));
+    sink.body.push(...computedComment(property));
+    return;
+  }
+  if (needsJsUtil(property, options)) {
+    const { site, name, target } = jsUtilBinding(property, sink, options);
+    const type = propertyType(property, options.context);
+    target.push(...jsUtilGetter(site, name, property, property.type, type, property));
+    if (!property.isReadonly) target.push(jsUtilSetter(site, name, property, type, "value"));
     return;
   }
   const type = overrideValueType(
@@ -482,7 +580,7 @@ function emitProperty(
   const name = dartName(property);
   if (isTopLevelStatic(property, options)) {
     const binding = `${options.ownerDartName}_${name}`;
-    const path = `${options.ownerJsPath}.${unquote(jsName(property))}`;
+    const path = `${options.ownerJsPath}.${jsName(property)}`;
     sink.topLevel.push(...docs(property), jsAnnotation(path), `external ${type} get ${binding};`);
     if (!property.isReadonly) {
       sink.topLevel.push(jsAnnotation(path), `external set ${binding}(${type} value);`);
@@ -503,7 +601,12 @@ function emitProperty(
 
 function emitMethod(method: IRMethod, sink: MemberSink, options: MemberOptions): void {
   if (isComputed(method)) {
-    sink.body.push(computedComment(method));
+    sink.body.push(...computedComment(method));
+    return;
+  }
+  if (needsJsUtil(method, options)) {
+    const { site, name, target } = jsUtilBinding(method, sink, options);
+    target.push(...jsUtilMethod(site, name, method, jsName(method)));
     return;
   }
   const context = withTypeParams(options.context, method.typeParams);
@@ -520,7 +623,7 @@ function emitMethod(method: IRMethod, sink: MemberSink, options: MemberOptions):
     const binding = `${options.ownerDartName}_${name}`;
     sink.topLevel.push(
       ...docs(method),
-      jsAnnotation(`${options.ownerJsPath}.${unquote(jsName(method))}`),
+      jsAnnotation(`${options.ownerJsPath}.${jsName(method)}`),
       `external ${signature.replace("%NAME%", binding)};`,
     );
     return;
@@ -536,7 +639,12 @@ function emitMethod(method: IRMethod, sink: MemberSink, options: MemberOptions):
 
 function emitGetter(getter: IRGetAccessor, sink: MemberSink, options: MemberOptions): void {
   if (isComputed(getter)) {
-    sink.body.push(computedComment(getter));
+    sink.body.push(...computedComment(getter));
+    return;
+  }
+  if (needsJsUtil(getter, options)) {
+    const { site, name, target } = jsUtilBinding(getter, sink, options);
+    target.push(...jsUtilGetter(site, name, getter, getter.type, emitType(getter.type, options.context), getter));
     return;
   }
   const type = overrideValueType(
@@ -549,7 +657,7 @@ function emitGetter(getter: IRGetAccessor, sink: MemberSink, options: MemberOpti
   if (isTopLevelStatic(getter, options)) {
     sink.topLevel.push(
       ...docs(getter),
-      jsAnnotation(`${options.ownerJsPath}.${unquote(jsName(getter))}`),
+      jsAnnotation(`${options.ownerJsPath}.${jsName(getter)}`),
       `external ${type} get ${options.ownerDartName}_${name};`,
     );
     return;
@@ -564,7 +672,13 @@ function emitGetter(getter: IRGetAccessor, sink: MemberSink, options: MemberOpti
 
 function emitSetter(setter: IRSetAccessor, sink: MemberSink, options: MemberOptions): void {
   if (isComputed(setter)) {
-    sink.body.push(computedComment(setter));
+    sink.body.push(...computedComment(setter));
+    return;
+  }
+  if (needsJsUtil(setter, options)) {
+    const { site, name, target } = jsUtilBinding(setter, sink, options);
+    const type = emitType(setter.parameter.type, options.context);
+    target.push(jsUtilSetter(site, name, setter, type, parameterName(setter.parameter)));
     return;
   }
   const parameterType = overrideValueType(
@@ -577,7 +691,7 @@ function emitSetter(setter: IRSetAccessor, sink: MemberSink, options: MemberOpti
   const name = dartName(setter);
   if (isTopLevelStatic(setter, options)) {
     sink.topLevel.push(
-      jsAnnotation(`${options.ownerJsPath}.${unquote(jsName(setter))}`),
+      jsAnnotation(`${options.ownerJsPath}.${jsName(setter)}`),
       `external set ${options.ownerDartName}_${name}(${parameter});`,
     );
     return;
@@ -880,7 +994,7 @@ function heritageText(heritage: Heritage): string {
 
 function droppedHeritageComment(heritage: Heritage): string[] {
   return heritage.dropped.length > 0
-    ? [`// Heritage with no Dart class to inherit from: ${heritage.dropped.join(", ")}`]
+    ? commentLines("//", `Heritage with no Dart class to inherit from: ${heritage.dropped.join(", ")}`)
     : [];
 }
 
@@ -1058,12 +1172,52 @@ function constructorEnvironment(
   return { context: { ...context, scope }, degraded };
 }
 
+/**
+ * A class whose real path `package:js` cannot express (HD-27) cannot have
+ * `external` constructors, which would build `new <its @JS path>(…)`. Its
+ * constructors are factories that construct the class from its object with
+ * `js_util`.
+ */
+interface ConstructThrough {
+  sink: MemberSink;
+  owner: { ownerDartName: string; ownerSegments: readonly string[]; context: EmitContext };
+  /** The Dart type a factory returns (`Box<T>`). */
+  type: string;
+}
+
+function jsUtilConstructor(
+  ctorName: string,
+  parameters: readonly IRParameter[],
+  scope: EmitContext,
+  through: ConstructThrough,
+): string[] {
+  const { text, names, required } = jsUtilParameters(parameters, scope);
+  // A member of the class named `callConstructor` would capture the call, as for an extension (`jsUtilBinding`).
+  if (through.owner.context.shadowed?.has("callConstructor")) through.owner.context.plan.declare("callConstructor");
+  const callConstructor = scope.plan.importName("package:js/js_util.dart", "callConstructor");
+  const object = ownerObject(through.sink, through.owner);
+  const call = (list: string) => `${callConstructor}<${through.type}>(${object}, ${list})`;
+  const head = `  factory ${ctorName}(${text})`;
+  if (required === names.length) return [`${head} => ${call(`[${names.join(", ")}]`)};`];
+  const args = freshName("args", new Set(names));
+  return [
+    `${head} {`,
+    `    final ${args} = <Object?>[${names.join(", ")}];`,
+    `    while (${args}.length > ${required} && ${args}.last == null) {`,
+    `      ${args}.removeLast();`,
+    `    }`,
+    `    return ${call(args)};`,
+    `  }`,
+  ];
+}
+
 function constructorLines(
   name: string,
   owner: ConstructorOwner,
   signatures: readonly IRConstructSignature[],
   context: EmitContext,
   generative: boolean,
+  through?: ConstructThrough,
 ): { lines: string[]; diagnostics: EmitDiagnostic[] } {
   const lines: string[] = [];
   const diagnostics: EmitDiagnostic[] = [];
@@ -1082,7 +1236,9 @@ function constructorLines(
     }
     lines.push(
       ...docs(signature, "  "),
-      `  external ${keyword}${ctorName}(${formatParameters(signature.parameters, environment.context)});`,
+      ...(through
+        ? jsUtilConstructor(ctorName, signature.parameters, environment.context, through)
+        : [`  external ${keyword}${ctorName}(${formatParameters(signature.parameters, environment.context)});`]),
     );
   });
   return { lines, diagnostics };
@@ -1163,7 +1319,10 @@ export function emitClass(
 ): EmittedDeclaration {
   const declaration = facet.ir as IRClass;
   const name = dartName(declaration);
-  const path = jsPath(facet, context);
+  const segments = jsSegments(facet, context);
+  // A route `@JS` cannot spell (HD-27): the annotation only types the class; constructors and statics reach it by js_util.
+  const viaJsUtil = !isExpressiblePath(segments);
+  const path = viaJsUtil ? typingPath(facet, context) : segments.join(".");
   const inner = withTypeParams(context, declaration.typeParams);
   const typeParams = emitTypeParams(declaration.typeParams, inner);
   const typeArgs = typeArguments(declaration.typeParams);
@@ -1178,16 +1337,51 @@ export function emitClass(
   const scoped = memberContext(declaration, inner);
   const constructors = constructorPlan(declaration, scoped.context);
   const diagnostics: EmitDiagnostic[] = [];
+  const through: ConstructThrough | undefined = viaJsUtil
+    ? {
+        sink,
+        owner: { ownerDartName: name, ownerSegments: segments, context: scoped.context },
+        type: `${name}${typeArgs}`,
+      }
+    : undefined;
   if (constructors.callable.length > 0) {
-    const emitted = constructorLines(name, constructors.owner, constructors.callable, constructors.context, true);
+    const emitted = constructorLines(name, constructors.owner, constructors.callable, constructors.context, true, through);
     sink.body.push(...emitted.lines);
     diagnostics.push(...emitted.diagnostics);
   } else if (!constructors.forbidden) {
-    sink.body.push(`  external ${name}();`);
+    sink.body.push(
+      ...(through
+        ? jsUtilConstructor(name, [], scoped.context, through)
+        : [`  external ${name}();`]),
+    );
+  }
+  // Dart wants a generative constructor behind every generative constructor of a subclass, and a class that
+  // is all factories has none (`no_generative_constructors_in_superclass`). A Dart subclass of a class
+  // constructed through js_util (HD-27) declares `external` constructors, or inherits the implicit one:
+  // the class keeps a private one that is never called, and a subclass that declares none, and would
+  // inherit the implicit one, gets its own.
+  if (through && !constructors.forbidden) {
+    const anchor = freshName("_", scoped.context.shadowed ?? new Set());
+    sink.body.push(
+      "  // Never called: lets a Dart subclass declare its own constructors, which the factories above do not.",
+      "  // ignore: unused_element",
+      `  external ${name}.${anchor}();`,
+    );
+  }
+  if (constructors.forbidden && heritage.extendsClause && declaration.extends) {
+    const target = heritageTarget(declaration.extends, inner);
+    if (target && isFactoryOnly(target, inner)) {
+      sink.body.push(
+        `  // Its superclass ${target.facet.ir.name} has only factory constructors, so a generative one is declared here.`,
+        `  external ${name}();`,
+      );
+    }
   }
   const options: MemberOptions = {
     ownerDartName: name,
     ownerJsPath: path,
+    ownerSegments: segments,
+    staticsViaJsUtil: viaJsUtil,
     context: scoped.context,
     inherited: scoped.inherited,
     staticContext: staticContextOf(declaration.typeParams, scoped.context),
@@ -1313,6 +1507,16 @@ export function emitClass(
   };
 }
 
+/**
+ * Whether a superclass is written as factories only (HD-27): its real path is not
+ * an `@JS` path, and it can be constructed.
+ */
+function isFactoryOnly(target: { facet: SymbolFacet; fqn: string }, context: EmitContext): boolean {
+  if (target.facet.ir.kind !== IRDeclKind.Class) return false;
+  const segments = jsSegments(target.facet, { ...context, currentFQN: target.fqn });
+  return !isExpressiblePath(segments) && !constructorPlan(target.facet.ir as IRClass, context, target.fqn).forbidden;
+}
+
 function typeArguments(typeParams: IRClass["typeParams"]): string {
   return typeParams.length > 0
     ? `<${typeParams.map((parameter) => dartName(parameter)).join(", ")}>`
@@ -1362,7 +1566,7 @@ function propertyBag(
   for (const property of declaration.properties) {
     if (property.isStatic) continue;
     if (isComputed(property) || isRenamed(property)) {
-      omitted.push(jsName(property));
+      omitted.push(property.name);
       continue;
     }
     fields.push({
@@ -1429,7 +1633,9 @@ export function emitInterface(
     };
   }
 
-  const path = jsPath(facet, context);
+  const segments = jsSegments(facet, context);
+  const viaJsUtil = !isExpressiblePath(segments);
+  const path = viaJsUtil ? typingPath(facet, context) : segments.join(".");
   const heritage = computeHeritage(
     declaration.extends,
     structuralConformances(declaration, inner),
@@ -1442,7 +1648,20 @@ export function emitInterface(
   const constructorDiagnostics: EmitDiagnostic[] = [];
   if (hasRuntimeBinding) {
     const owner: ConstructorOwner = { name, fqn: context.currentFQN, typeParams: declaration.typeParams };
-    const emitted = constructorLines(name, owner, declaration.constructSignatures, scoped.context, false);
+    const emitted = constructorLines(
+      name,
+      owner,
+      declaration.constructSignatures,
+      scoped.context,
+      false,
+      viaJsUtil
+        ? {
+            sink,
+            owner: { ownerDartName: name, ownerSegments: segments, context: scoped.context },
+            type: `${name}${typeArgs}`,
+          }
+        : undefined,
+    );
     sink.body.push(...emitted.lines);
     constructorDiagnostics.push(...emitted.diagnostics);
   } else {
@@ -1453,7 +1672,7 @@ export function emitInterface(
         (field) => `${field.required ? "required " : ""}${field.type} ${field.name}`,
       );
       if (bag.omitted.length > 0) {
-        sink.body.push(`  // Not settable through the factory: ${bag.omitted.join(", ")}`);
+        sink.body.push(...commentLines("//", `Not settable through the factory: ${bag.omitted.join(", ")}`, "  "));
       }
       sink.body.push(
         `  external factory ${name}(${params.length > 0 ? `{${params.join(", ")}}` : ""});`,
@@ -1463,6 +1682,8 @@ export function emitInterface(
   const options: MemberOptions = {
     ownerDartName: name,
     ownerJsPath: path,
+    ownerSegments: segments,
+    staticsViaJsUtil: viaJsUtil,
     context: scoped.context,
     inherited: scoped.inherited,
     staticContext: staticContextOf(declaration.typeParams, scoped.context),
@@ -1631,6 +1852,206 @@ const OBJECT_MEMBERS: ReadonlySet<string> = new Set(["hashCode", "noSuchMethod",
 const JS_UTIL_FUNCTIONS = ["callMethod", "getProperty", "setProperty"] as const;
 
 /**
+ * Where a member bound through `js_util` is written (HD-22, HD-26): its
+ * indentation, the Dart expression for the JavaScript object it reads (`this`
+ * in an extension, the owner's object for a static), the type scope its types
+ * are written in, and the three `js_util` functions it calls, as import tokens.
+ */
+interface JsUtilSite {
+  indent: string;
+  receiver: string;
+  scope: EmitContext;
+  getProperty: string;
+  setProperty: string;
+  callMethod: string;
+}
+
+/**
+ * The Dart expression for a static or enum member's owner (the class or enum
+ * object), written once as a top-level getter of the owner's library, `_Owner$object`
+ * (HD-26). The path is the owner's real one: through `--js-root` and the export
+ * routes (HD-17) where there are any. When a segment is not a plain identifier
+ * (a class exported as `"d-alias"`), the object is read from the longest valid
+ * prefix by `js_util` (HD-27).
+ */
+function ownerObject(
+  sink: { topLevel: string[]; ownerObject?: string },
+  owner: { ownerDartName: string; ownerSegments: readonly string[]; context: EmitContext },
+): string {
+  if (sink.ownerObject) return sink.ownerObject;
+  sink.ownerObject = objectAt(sink.topLevel, `_${owner.ownerDartName}$object`, owner.ownerSegments, owner.context);
+  return sink.ownerObject;
+}
+
+/**
+ * A Dart expression for the JavaScript object at `segments`: a top-level getter
+ * named `name` bound by `@JS` when every segment is an identifier, otherwise the
+ * longest valid prefix bound that way and the rest read key by key with
+ * `js_util`. No segments is the global object itself.
+ */
+function objectAt(
+  topLevel: string[],
+  name: string,
+  segments: readonly string[],
+  context: EmitContext,
+): string {
+  if (segments.length === 0) return context.plan.importName("package:js/js_util.dart", "globalThis");
+  context.plan.declare(name);
+  let valid = 0;
+  while (valid < segments.length && isPathSegment(segments[valid])) valid++;
+  if (valid === segments.length) {
+    topLevel.push(jsAnnotation(segments.join(".")), `external Object get ${name};`);
+    return name;
+  }
+  const getProperty = context.plan.importName("package:js/js_util.dart", "getProperty");
+  let object: string;
+  if (valid > 0) {
+    object = `${name}$root`;
+    context.plan.declare(object);
+    topLevel.push(jsAnnotation(segments.slice(0, valid).join(".")), `external Object get ${object};`);
+  } else {
+    object = context.plan.importName("package:js/js_util.dart", "globalThis");
+  }
+  for (const segment of segments.slice(valid)) object = `${getProperty}<Object>(${object}, ${dartString(segment)})`;
+  topLevel.push(`Object get ${name} => ${object};`);
+  return name;
+}
+
+function jsUtilSite(context: EmitContext, scope: EmitContext, indent: string, receiver: string): JsUtilSite {
+  return {
+    indent,
+    receiver,
+    scope,
+    getProperty: context.plan.importName("package:js/js_util.dart", "getProperty"),
+    setProperty: context.plan.importName("package:js/js_util.dart", "setProperty"),
+    callMethod: context.plan.importName("package:js/js_util.dart", "callMethod"),
+  };
+}
+
+/** A getter reading `binding`'s exact key; a list is converted to a typed one (`typedRead`). */
+function jsUtilGetter(
+  site: JsUtilSite,
+  name: string,
+  binding: IRBindingName,
+  type: IRType | undefined,
+  text: string,
+  doc: { jsDoc?: string },
+  key = jsName(binding),
+): string[] {
+  const call = (requested: string) => `${site.getProperty}<${requested}>(${site.receiver}, ${dartString(key)})`;
+  // An enum member has no IR type, only the value type its members share: never a list.
+  const read = type ? typedRead(type, text, site.scope, call, new Set()) : { expression: call(text) };
+  const header = `${site.indent}${text} get ${name}`;
+  return [
+    ...docs(doc, site.indent),
+    ...("expression" in read
+      ? [`${header} => ${read.expression};`]
+      : [`${header} {`, ...read.statements.map((line) => `${site.indent}  ${line}`), `${site.indent}}`]),
+  ];
+}
+
+function jsUtilSetter(
+  site: JsUtilSite,
+  name: string,
+  binding: IRBindingName,
+  type: string,
+  parameter: string,
+  key = jsName(binding),
+): string {
+  return `${site.indent}set ${name}(${type} ${parameter}) => ${site.setProperty}(${site.receiver}, ${dartString(key)}, ${parameter});`;
+}
+
+/**
+ * The parameters of a `js_util` call's Dart wrapper. Rest parameters are
+ * polyfilled as optional positionals (`E-31`); a wrapper has a body, so an
+ * optional parameter must admit null. `required` is how many leading names are
+ * always passed; the rest are dropped from the call when unset.
+ */
+function jsUtilParameters(
+  parameters: readonly IRParameter[],
+  scope: EmitContext,
+): { text: string; names: string[]; required: number } {
+  const requiredParameters: string[] = [];
+  const optionalParameters: string[] = [];
+  const names: string[] = [];
+  for (const parameter of parameters) {
+    if (parameter.isRest) {
+      const element = restOf(parameter);
+      for (let index = 1; index <= REST_ARITY; index++) {
+        names.push(`${parameterName(parameter)}${index}`);
+        optionalParameters.push(`${nullableType(element, scope)} ${names[names.length - 1]}`);
+      }
+      continue;
+    }
+    names.push(parameterName(parameter));
+    if (parameter.isOptional || optionalParameters.length > 0) {
+      optionalParameters.push(`${nullableType(parameter.type, scope)} ${parameterName(parameter)}`);
+    } else {
+      requiredParameters.push(`${emitType(parameter.type, scope)} ${parameterName(parameter)}`);
+    }
+  }
+  const text = [
+    ...(requiredParameters.length > 0 ? [requiredParameters.join(", ")] : []),
+    ...(optionalParameters.length > 0 ? [`[${optionalParameters.join(", ")}]`] : []),
+  ].join(", ");
+  return { text, names, required: requiredParameters.length };
+}
+
+/**
+ * A method calling `key` on the receiver. Rest parameters are polyfilled as
+ * optional positionals (`E-31`); the arguments are collected in order and
+ * trailing unset optionals dropped, because JavaScript must see exactly the
+ * arguments given. The method has a body here, so an optional parameter must
+ * admit null.
+ */
+function jsUtilMethod(
+  site: JsUtilSite,
+  name: string,
+  method: JsUtilCallable,
+  key: string,
+): string[] {
+  const { indent } = site;
+  const inner = withTypeParams(site.scope, method.typeParams);
+  const returnType = emitType(method.returnType, inner);
+  const { text: parameters, names, required } = jsUtilParameters(method.parameters, inner);
+  const signature = `${returnType} ${name}${emitTypeParams(method.typeParams, inner)}(${parameters})`;
+  const returns = method.returnType.kind === TypeKind.Void ? "" : "return ";
+  const call = (requested: string) => `${site.callMethod}<${requested}>(${site.receiver}, ${dartString(key)}, `;
+  // A parameter can be called `args` too: the collected list must not take its name.
+  const args = freshName("args", new Set(names));
+  const taken = new Set([...names, args]);
+  const lines = [...docs(method, indent)];
+  if (required === names.length) {
+    const read = typedRead(
+      method.returnType,
+      returnType,
+      inner,
+      (requested) => `${call(requested)}[${names.join(", ")}])`,
+      taken,
+    );
+    if ("expression" in read) lines.push(`${indent}${signature} => ${read.expression};`);
+    else lines.push(`${indent}${signature} {`, ...read.statements.map((line) => `${indent}  ${line}`), `${indent}}`);
+  } else {
+    const read = typedRead(method.returnType, returnType, inner, (requested) => `${call(requested)}${args})`, taken);
+    lines.push(
+      `${indent}${signature} {`,
+      `${indent}  final ${args} = <Object?>[${names.join(", ")}];`,
+      `${indent}  while (${args}.length > ${required} && ${args}.last == null) {`,
+      `${indent}    ${args}.removeLast();`,
+      `${indent}  }`,
+      ...("expression" in read
+        ? [`${indent}  ${returns}${read.expression};`]
+        : read.statements.map((line) => `${indent}  ${line}`)),
+      `${indent}}`,
+    );
+  }
+  return lines;
+}
+
+/** What `jsUtilMethod` reads of a method or a function. */
+type JsUtilCallable = Pick<IRMethod, "typeParams" | "parameters" | "returnType" | "jsDoc">;
+
+/**
  * A global declaration that adds members to a lib type the backend lowers to a
  * Dart SDK type, or to the generated `JSDate` for `Date` (HD-22, HD-23, HD-24):
  *
@@ -1695,29 +2116,9 @@ export function emitAugmentation(facet: SymbolFacet, context: EmitContext): Emit
         : context.plan.importName(mapped.library, mapped.name);
   const receiver = typeArguments.length > 0 ? `${sdkType}<${typeArguments.join(", ")}>` : sdkType;
 
-  const getProperty = context.plan.importName("package:js/js_util.dart", "getProperty");
-  const setProperty = context.plan.importName("package:js/js_util.dart", "setProperty");
-  const callMethod = context.plan.importName("package:js/js_util.dart", "callMethod");
-  const literal = (binding: IRBindingName) => dartString(unquote(jsName(binding)));
+  const site = jsUtilSite(context, scope, "  ", "this");
 
   const body: string[] = [];
-  const getter = (binding: IRBindingName, type: IRType, text: string, doc: { jsDoc?: string }) => {
-    body.push(...docs(doc, "  "));
-    const read = typedRead(
-      type,
-      text,
-      scope,
-      (requested) => `${getProperty}<${requested}>(this, ${literal(binding)})`,
-      new Set(),
-    );
-    const header = `  ${text} get ${dartName(binding)}`;
-    if ("expression" in read) body.push(`${header} => ${read.expression};`);
-    else body.push(`${header} {`, ...read.statements.map((line) => `    ${line}`), "  }");
-  };
-  const setter = (binding: IRBindingName, type: string, parameter: string) => {
-    body.push(`  set ${dartName(binding)}(${type} ${parameter}) => ${setProperty}(this, ${literal(binding)}, ${parameter});`);
-  };
-
   const declaredByObject = (member: IRBindingName) => {
     if (!ofObject(member)) return false;
     unsupported(`member ${jsName(member)}, which every Dart object declares,`);
@@ -1734,8 +2135,8 @@ export function emitAugmentation(facet: SymbolFacet, context: EmitContext): Emit
     }
     if (declaredByObject(property)) continue;
     const type = propertyType(property, scope);
-    getter(property, property.type, type, property);
-    if (!property.isReadonly) setter(property, type, "value");
+    body.push(...jsUtilGetter(site, dartName(property), property, property.type, type, property));
+    if (!property.isReadonly) body.push(jsUtilSetter(site, dartName(property), property, type, "value"));
   }
   for (const accessor of declaration.getAccessors) {
     if (isComputed(accessor) || accessor.isStatic) {
@@ -1743,7 +2144,7 @@ export function emitAugmentation(facet: SymbolFacet, context: EmitContext): Emit
       continue;
     }
     if (declaredByObject(accessor)) continue;
-    getter(accessor, accessor.type, emitType(accessor.type, scope), accessor);
+    body.push(...jsUtilGetter(site, dartName(accessor), accessor, accessor.type, emitType(accessor.type, scope), accessor));
   }
   for (const accessor of declaration.setAccessors) {
     if (isComputed(accessor) || accessor.isStatic) {
@@ -1751,7 +2152,9 @@ export function emitAugmentation(facet: SymbolFacet, context: EmitContext): Emit
       continue;
     }
     if (declaredByObject(accessor)) continue;
-    setter(accessor, emitType(accessor.parameter.type, scope), parameterName(accessor.parameter));
+    body.push(
+      jsUtilSetter(site, dartName(accessor), accessor, emitType(accessor.parameter.type, scope), parameterName(accessor.parameter)),
+    );
   }
   for (const method of declaration.methods) {
     if (isComputed(method) || method.isStatic) {
@@ -1759,65 +2162,7 @@ export function emitAugmentation(facet: SymbolFacet, context: EmitContext): Emit
       continue;
     }
     if (declaredByObject(method)) continue;
-    const inner = withTypeParams(scope, method.typeParams);
-    const returnType = emitType(method.returnType, inner);
-    // Rest parameters are polyfilled as optional positionals (`E-31`); the
-    // arguments are collected in order and trailing unset optionals dropped,
-    // because JavaScript must see exactly the arguments given. The method has
-    // a body here, so an optional parameter must admit null.
-    const requiredParameters: string[] = [];
-    const optionalParameters: string[] = [];
-    const names: string[] = [];
-    for (const parameter of method.parameters) {
-      if (parameter.isRest) {
-        const element = restOf(parameter);
-        for (let index = 1; index <= REST_ARITY; index++) {
-          names.push(`${parameterName(parameter)}${index}`);
-          optionalParameters.push(`${nullableType(element, inner)} ${names[names.length - 1]}`);
-        }
-        continue;
-      }
-      names.push(parameterName(parameter));
-      if (parameter.isOptional || optionalParameters.length > 0) {
-        optionalParameters.push(`${nullableType(parameter.type, inner)} ${parameterName(parameter)}`);
-      } else {
-        requiredParameters.push(`${emitType(parameter.type, inner)} ${parameterName(parameter)}`);
-      }
-    }
-    const required = requiredParameters.length;
-    const parameters = [
-      ...(required > 0 ? [requiredParameters.join(", ")] : []),
-      ...(optionalParameters.length > 0 ? [`[${optionalParameters.join(", ")}]`] : []),
-    ].join(", ");
-    const signature = `${returnType} ${dartName(method)}${emitTypeParams(method.typeParams, inner)}(${parameters})`;
-    const returns = method.returnType.kind === TypeKind.Void ? "" : "return ";
-    const call = (requested: string) => `${callMethod}<${requested}>(this, ${literal(method)}, `;
-    const taken = new Set([...names, "args"]);
-    body.push(...docs(method, "  "));
-    if (required === names.length) {
-      const read = typedRead(
-        method.returnType,
-        returnType,
-        inner,
-        (requested) => `${call(requested)}[${names.join(", ")}])`,
-        taken,
-      );
-      if ("expression" in read) body.push(`  ${signature} => ${read.expression};`);
-      else body.push(`  ${signature} {`, ...read.statements.map((line) => `    ${line}`), "  }");
-    } else {
-      const read = typedRead(method.returnType, returnType, inner, (requested) => `${call(requested)}args)`, taken);
-      body.push(
-        `  ${signature} {`,
-        `    final args = <Object?>[${names.join(", ")}];`,
-        `    while (args.length > ${required} && args.last == null) {`,
-        `      args.removeLast();`,
-        `    }`,
-        ...("expression" in read
-          ? [`    ${returns}${read.expression};`]
-          : read.statements.map((line) => `    ${line}`)),
-        `  }`,
-      );
-    }
+    body.push(...jsUtilMethod(site, dartName(method), method, jsName(method)));
   }
   if (declaration.kind === IRDeclKind.Class) {
     for (const constructor of declaration.constructors) {
@@ -1846,9 +2191,12 @@ export function emitAugmentation(facet: SymbolFacet, context: EmitContext): Emit
 
   const lines =
     body.length === 0
-      ? [`// ${declaration.name} adds nothing Dart can express to ${mappedLabel}.`]
+      ? commentLines("//", `${declaration.name} adds nothing Dart can express to ${mappedLabel}.`)
       : [
-          `/// Members this project adds to \`${mapped.name}\` (${mapped.library === GENERATED_LIBRARY ? "generated" : mapped.library}), which TypeScript merges into the host type.`,
+          ...commentLines(
+            "///",
+            `Members this project adds to \`${mapped.name}\` (${mapped.library === GENERATED_LIBRARY ? "generated" : mapped.library}), which TypeScript merges into the host type.`,
+          ),
           `extension ${name}${emitTypeParams(declaration.typeParams, scope)} on ${receiver} {`,
           ...body,
           "}",
@@ -1859,10 +2207,22 @@ export function emitAugmentation(facet: SymbolFacet, context: EmitContext): Emit
 export function emitFunction(facet: SymbolFacet, context: EmitContext): EmittedDeclaration {
   const declaration = facet.ir as IRFunction;
   const inner = withTypeParams(context, declaration.typeParams);
+  const segments = jsSegments(facet, context);
+  if (!isExpressiblePath(segments)) {
+    // A function reached through a segment `@JS` cannot spell (HD-27): called on its parent object by key.
+    const name = dartName(declaration);
+    const topLevel: string[] = [];
+    const object = objectAt(topLevel, `_${name}$object`, segments.slice(0, -1), context);
+    const site = jsUtilSite(context, context, "", object);
+    return {
+      lines: [...jsUtilMethod(site, name, declaration, segments[segments.length - 1]), ...topLevel],
+      diagnostics: [],
+    };
+  }
   return {
     lines: [
       ...docs(declaration),
-      jsAnnotation(jsPath(facet, context)),
+      jsAnnotation(segments.join(".")),
       `external ${emitType(declaration.returnType, inner)} ${dartName(declaration)}${emitTypeParams(declaration.typeParams, inner)}(${formatParameters(declaration.parameters, inner)});`,
     ],
     diagnostics: [],
@@ -1874,11 +2234,26 @@ export function emitVariable(facet: SymbolFacet, context: EmitContext): EmittedD
   const declaration = facet.ir as IRVariable;
   const name = dartName(declaration);
   const type = emitType(declaration.type, context);
-  const annotation = jsAnnotation(jsPath(facet, context));
-  const lines = [...docs(declaration), annotation, `external ${type} get ${name};`];
-  if (!declaration.isConst && declaration.declarationKind !== "const") {
-    lines.push(annotation, `external set ${name}(${type} value);`);
+  const mutable = !declaration.isConst && declaration.declarationKind !== "const";
+  const segments = jsSegments(facet, context);
+  if (!isExpressiblePath(segments)) {
+    // Read and written on its parent object by key (HD-27).
+    const key = segments[segments.length - 1];
+    const topLevel: string[] = [];
+    const object = objectAt(topLevel, `_${name}$object`, segments.slice(0, -1), context);
+    const site = jsUtilSite(context, context, "", object);
+    return {
+      lines: [
+        ...jsUtilGetter(site, name, declaration, declaration.type, type, declaration, key),
+        ...(mutable ? [jsUtilSetter(site, name, declaration, type, "value", key)] : []),
+        ...topLevel,
+      ],
+      diagnostics: [],
+    };
   }
+  const annotation = jsAnnotation(segments.join("."));
+  const lines = [...docs(declaration), annotation, `external ${type} get ${name};`];
+  if (mutable) lines.push(annotation, `external set ${name}(${type} value);`);
   return { lines, diagnostics: [] };
 }
 
@@ -1892,7 +2267,7 @@ export function emitTypeAlias(facet: SymbolFacet, context: EmitContext): Emitted
     return {
       lines: [
         ...docs(declaration),
-        ...(original ? [`/// Unrepresentable in Dart: ${codeSpan(original)}`] : []),
+        ...(original ? commentLines("///", `Unrepresentable in Dart: ${codeSpan(original)}`) : []),
         `typedef ${name}${typeParams} = dynamic;`,
       ],
       diagnostics: [],
@@ -1905,7 +2280,7 @@ export function emitTypeAlias(facet: SymbolFacet, context: EmitContext): Emitted
     return {
       lines: [
         ...docs(declaration),
-        `/// Recursive TypeScript alias ${codeSpan(original)}; Dart typedefs cannot refer to themselves.`,
+        ...commentLines("///", `Recursive TypeScript alias ${codeSpan(original)}; Dart typedefs cannot refer to themselves.`),
         `typedef ${name}${typeParams} = dynamic;`,
       ],
       diagnostics: [],
@@ -1916,7 +2291,7 @@ export function emitTypeAlias(facet: SymbolFacet, context: EmitContext): Emitted
     return {
       lines: [
         ...docs(declaration),
-        `/// A JavaScript union of ${codeSpan(unionDisplay)}; Dart has no union types.`,
+        ...commentLines("///", `A JavaScript union of ${codeSpan(unionDisplay)}; Dart has no union types.`),
         `typedef ${name}${typeParams} = dynamic;`,
       ],
       diagnostics: [],
@@ -1967,14 +2342,17 @@ export function emitEnum(facet: SymbolFacet, context: EmitContext): EmittedDecla
   const diagnostics: EmitDiagnostic[] = [];
   const body: string[] = [];
   const topLevel: string[] = [];
-  const path = jsPath(facet, context);
+  const segments = jsSegments(facet, context);
+  // A route `@JS` cannot spell (HD-27): the annotation only types the enum, every member reads its object.
+  const viaJsUtil = !isExpressiblePath(segments);
+  const path = viaJsUtil ? typingPath(facet, context) : segments.join(".");
 
   if (declaration.isConst) {
     for (const member of declaration.members) {
       const value = enumMemberValue(member);
       const literal = value === undefined ? undefined : dartLiteral(value);
       if (literal === undefined) {
-        body.push(`  // ${jsName(member)}: no compile-time value`);
+        body.push(...commentLines("//", `${member.name}: no compile-time value`, "  "));
         diagnostics.push({
           code: "CONST_ENUM_MEMBER_WITHOUT_VALUE",
           name,
@@ -1994,12 +2372,22 @@ export function emitEnum(facet: SymbolFacet, context: EmitContext): EmittedDecla
     };
   }
 
+  const owner: MemberSink = { body: [], extension: [], topLevel };
   for (const member of declaration.members) {
-    if (isRenamed(member)) {
-      topLevel.push(
-        jsAnnotation(`${path}.${unquote(jsName(member))}`),
-        `external ${valueType} get ${name}_${dartName(member)};`,
-      );
+    if (isRenamed(member) || viaJsUtil) {
+      if (!viaJsUtil && isPathSegment(jsName(member))) {
+        topLevel.push(
+          jsAnnotation(`${path}.${jsName(member)}`),
+          `external ${valueType} get ${name}_${dartName(member)};`,
+        );
+        continue;
+      }
+      // A key that is not a path segment (`light-blue`, `16`, `a.b`), or any member of an enum whose own path is
+      // not an `@JS` path: read through the enum object (HD-26, HD-27).
+      const accessor = `${name}_${dartName(member)}`;
+      context.plan.declarePublic(accessor);
+      const site = jsUtilSite(context, context, "", ownerObject(owner, { ownerDartName: name, ownerSegments: segments, context }));
+      topLevel.push(...jsUtilGetter(site, accessor, member, undefined, valueType, {}));
       continue;
     }
     body.push(...docs(member, "  "), `  external static ${valueType} get ${dartName(member)};`);

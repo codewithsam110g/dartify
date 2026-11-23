@@ -2,6 +2,7 @@ import * as ts from "ts-morph";
 import { IREnum, IREnumInitializer } from "@ir/enum";
 import { IRDeclKind } from "@ir/index";
 import { declarationModifiersOf, nodeMetadata } from "./metadata";
+import { bindingNameOf } from "./propertyKey";
 import { withoutNumericSeparators } from "./type/literals";
 
 function enumInitializer(
@@ -24,12 +25,10 @@ function enumInitializer(
     ts.Node.isStringLiteral(initializer) ||
     ts.Node.isNoSubstitutionTemplateLiteral(initializer)
   ) {
-    return {
-      kind: "string",
-      text,
-      value:
-        typeof computedValue === "string" ? computedValue : text.slice(1, -1),
-    };
+    // The scanner's decoded value, not the source text between the quotes: an
+    // escape (`"a\"b"`, `"\x41"`) is only read correctly by the code that
+    // knows every one of them.
+    return { kind: "string", text, value: initializer.getLiteralValue() };
   }
 
   if (
@@ -65,7 +64,7 @@ export function parseEnum(declaration: ts.EnumDeclaration): IREnum {
     nextImplicitValue = typeof value === "number" ? value + 1 : undefined;
     return {
       ...nodeMetadata(member),
-      name: member.getName(),
+      ...bindingNameOf(member),
       initializer,
     };
   });

@@ -6,14 +6,15 @@ resolved, then the docs are updated first.
 Start here:
 
 1. [architecture.md](architecture.md): the system overview
-2. [decisions.md](decisions.md): the master decision list (D-NN), plus deferred and pending items
+2. [decisions.md](decisions.md): the decisions in force (D-NN and the global HD-NN), one line each, plus deferred and
+   pending items; [decisions-log.md](decisions-log.md) holds every decision's full text and reasons, read by ID
 3. [roadmap.md](roadmap.md): milestones and their status
 4. [process.md](process.md): how work is planned, implemented and reviewed, the gate and the test tiers
 
 Detail:
 
-- [hardening/](hardening/README.md): the hardening gate — the findings register, HD decisions, HG briefs and imported
-  audits. [hardening/stage-register/](hardening/stage-register/README.md) is the pre-D3 per-area audit with every
+- [hardening/](hardening/README.md): the hardening gate — the findings register, HD decisions (index and log), HG
+  briefs and imported audits. [hardening/stage-register/](hardening/stage-register/README.md) is the pre-D3 per-area audit with every
   `R-`/`P-`/`T-`/`I-`/`L-`/`E-`/`D-`/`X-`/`W-`/`CA-`/`DAR-` finding ([FINDINGS.md](hardening/stage-register/FINDINGS.md))
 - [milestones/](milestones/): implementation briefs (one per round; fix rounds are `<id>-fixN.md`). The S4 semantic
   contract ([S4-semantic-layer.md](milestones/S4-semantic-layer.md)) and the pre-S5 barrier

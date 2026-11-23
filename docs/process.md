@@ -1,6 +1,6 @@
 # Development process
 
-Decisions: D-03, D-04.
+Decisions: D-03, D-04, D-33. D3 version: 2.5.1.
 
 ## D3: docs-driven development
 
@@ -10,21 +10,33 @@ transcripts and auto-memory are ephemeral. Anything decided in a conversation (a
 trade-off) is written into `docs/` before the session ends. New directions are discussed with the user before anything
 is written.
 
+**Decisions** are kept in two files. `docs/decisions.md` is the active index: what is in force, one line each, read by
+every session. `docs/decisions-log.md` is the full, append-only history with the reasons and everything superseded; it
+is read by ID, when a brief cites an entry. The planner writes both in the same commit. The hardening gate keeps the
+same pair for `HD-NN` in `docs/hardening/`.
+
+**Restart points.** Because continuity lives in `docs/`, the planner's session does not have to. When a brief is
+merged (a numbered brief counts; a fix round or a phase does not), the planner says that this is a restart point and
+that the next brief can start in a fresh session from `docs/`. The user decides whether to restart or carry on; nothing
+forces it. If a fresh session could not pick the work up from `docs/`, something is missing from the docs: write it
+down first.
+
 ## Roles
 
 - **User:** product owner and final decision-maker. Tests hands-on and reports findings.
-- **Planner** (the main session, Opus 5.5, high effort): designs, keeps `docs/` authoritative, writes briefs, reviews
-  implementation diffs and verification output, reports to the user, merges. Makes small changes itself (a few files,
-  no brief needed) instead of spawning an agent.
-- **Implementer** (subagent `implementer`, Sonnet 5.5, xhigh effort by default): implements exactly one brief.
-  One agent is kept for a whole milestone section, so context carries across rounds (small follow-ups go back to it via
-  SendMessage). Each new section gets a fresh agent. A brief may name a different effort (`high` for light work); the
-  planner passes it when spawning.
-- **Outside auditor and architect** (Codex, gpt-6.1-sol, high): audits into the git-ignored `/audit/` (taken in with
+- **Planner** (the main session, on the model the user picks for it): designs, keeps `docs/` authoritative, writes
+  briefs, reviews implementation diffs and verification output, reports to the user, merges. Makes small changes itself
+  (a few files, no new design, reviewable in one sitting) instead of spawning an agent (D-33).
+- **Implementer** (subagent `implementer`; its model and default effort are set in its agent file): implements exactly
+  one brief. One agent is kept for a whole milestone section, so context carries across rounds (small follow-ups go back
+  to it via SendMessage). Each new section gets a fresh agent. A brief may name a different effort (`high` for light
+  work); the planner passes it when spawning. The same implementer may run as its own thread when the user wants to
+  watch or steer it.
+- **Outside auditor and architect** (Codex): audits into the git-ignored `/audit/` (taken in with
   `/d3-audit intake`), design dossiers into the git-ignored `/dossier/`. It may also make small standalone changes when
   the user asks (its `$d3-change` follows this file), never while an implementer round is open.
-- **Helpers** (Haiku 5.5): `Explore` for searches; mechanical, checked work such as running the gate and summarising its
-  output, or merge bookkeeping. Not for judgement calls or normal briefs.
+- **Helpers** (a small, fast model): `Explore` for searches; mechanical, checked work such as running the gate and
+  summarising its output, or merge bookkeeping. Not for judgement calls or normal briefs.
 
 ## Pushback
 
@@ -32,7 +44,14 @@ Every role pushes back. The planner tells the user when a request is contradicto
 than an alternative, and builds it as asked only after the user explicitly confirms with the concern on the table; the
 choice and its trade-off are then recorded as a decision. The implementer raises the same about its brief under Issues /
 conflicts instead of complying silently. The planner verifies implementer reports and audit findings rather than
-accepting them.
+accepting them. The outside auditor pushes back on the request itself and on the design, not only on the code.
+
+**The planner sees the whole; the implementer has read the code.** Neither outranks the other on facts. When an
+implementer deviates, stops an item or says the brief is wrong, that is a finding about the brief: the planner checks
+it against the code before ruling, and where the brief was wrong, the brief is corrected and the user is told. A
+planner never overrules an implementer's evidence with the brief's wording, and never answers pushback by repeating
+the instruction. Whatever the two cannot settle goes to the user with both sides. Nothing in this process (shorter
+reading lists, fresh planner sessions, graded findings) is a reason for any role to stay quiet.
 
 ## Sizing work
 
@@ -45,44 +64,36 @@ planner proposes the split, and the user decides.
 ```
 plan (user + planner) → brief in docs/milestones/ → implementer builds
    → implementer report (done / verified / deviations / questions)
-   → planner reviews diff + reruns checks → user decides (ok / changes / new info)
-   → implementer continues … → acceptance criteria verified → user review → merge (commit + registers)
+   → planner reviews diff, reruns checks, records rulings → user decides (ok / changes / new info)
+   → implementer continues … → acceptance criteria verified → user review
+   → merge (registers inside the merge commit) → gate on the merged result
 ```
 
 ## Guardrails for the implementer
 
-1. Implement **only** what the brief lists. Non-goals are binding.
-2. Anything outside the brief (a refactor, an extra feature, a new dependency not named in the brief, a change to a
-   decision) is **proposed in the report, not done**.
-3. If the brief conflicts with reality (the API is not as assumed, the data breaks an assumption, or a decision looks
-   wrong), **stop that item and report** with evidence. Continue with independent items.
-4. Never edit `docs/decisions.md` or ADRs. Suggest changes in the report instead. Other docs may be updated only to
-   reflect what was actually built, and each such edit is listed in the report. Never edit `CHANGELOG.md`; propose lines.
-5. No git commits, pushes, branches or stashes.
-6. Never read, copy or reference data the project marks as private (see "Data" below).
-7. All checks (format, lint, tests) pass before reporting "done".
-8. If the code needs something the docs don't say, **stop and report**; don't invent it.
-9. Do not claim anything works unless it was verified. Say what could not be verified (for example a visual check).
-10. Background tasks and monitors: at most three alive at once; stop the previous one before starting the next, and stop
-    them all before the report.
-11. Never read or touch the git-ignored `/audit/` folder unless the brief says so: outside audits work there.
-12. The user's machine rules (screenshots, processes, browsers, shell quirks) are in the user's global `CLAUDE.md`, which
-    every agent loads. They are binding here too.
-13. **Verify by running the tool, not by reading alone.** Tag claims `[verified]` (reproduced by running) or
+The general guardrails (build only the brief, propose the rest, stop on conflict, never edit decision records or the
+changelog, no git operations, no private data, never touch `/audit/` unless the brief says so, verify before claiming,
+background-task limits) and the **report format** are written once, in the implementer's agent file:
+`$CLAUDE_CONFIG_DIR/agents/implementer.md` (the D3 package's `agents/implementer.md`). They are binding here. The
+planner holds an implementer to them and reads its report in that format.
+
+This section holds only what is specific to dartify. These take precedence over the agent file where they differ.
+
+P1. **Verify by running the tool, not by reading alone.** Tag claims `[verified]` (reproduced by running) or
     `[inspection]` (established by reading), and say which.
-14. **`def_files/` is third-party fixture data** — read-only, except to add a deliberate synthetic case under
+P2. **`def_files/` is third-party fixture data** — read-only, except to add a deliberate synthetic case under
     `def_files/synthetic/`.
-15. **Scratch files go in the session scratchpad**, never in the repo. A new hand-written Dart fixture outside
+P3. **Scratch files go in the session scratchpad**, never in the repo. A new hand-written Dart fixture outside
     `def_files/**` / `test/**` must be allow-listed in `.gitignore` or it silently never reaches CI (D-28).
-16. **Before `pnpm test:update`, inspect the Dart diffs.** `test/conformance/ledger.json` and `test/dart/baseline.json`
+P4. **Before `pnpm test:update`, inspect the Dart diffs.** `test/conformance/ledger.json` and `test/dart/baseline.json`
     change only deliberately, and the report says why (D-27).
-17. **When a change dispatches differently at runtime, extend the dart2js probe** (`def_files/synthetic/runtime/`);
+P5. **When a change dispatches differently at runtime, extend the dart2js probe** (`def_files/synthetic/runtime/`);
     analyzer-clean is not evidence (D-14). Any watch-cache shortcut needs a differential edit (D-16).
-18. **Before closing a finding, enumerate every site of the *class* it describes**, not just the wording (finding
+P6. **Before closing a finding, enumerate every site of the *class* it describes**, not just the wording (finding
     `T-05` was fixed as worded while `T-17` had the same bug). A brief that fixes a finding names the class and the grep
     or test that proves every site.
-19. **`browserTypes.ts` is generated** — regenerate and re-validate, never hand-edit (D-22).
-20. Coding style: strict TypeScript, two-space indentation, ESM imports, path aliases such as `@ir/*`; no `any` (narrow
+P7. **`browserTypes.ts` is generated** — regenerate and re-validate, never hand-edit (D-22).
+P8. Coding style: strict TypeScript, two-space indentation, ESM imports, path aliases such as `@ir/*`; no `any` (narrow
     `unknown` or extend explicit IR types); pure, deterministic transformations; `camelCase` values/functions/files,
     `PascalCase` types/classes; comment *why* an AST case is special. Tests are `*.test.ts`, assert diagnostics and
     output (never merely "did not throw"), and use minimal synthetic fixtures. Tests are grouped in `test/type/`,
@@ -107,23 +118,12 @@ the amount of code it writes.
    **start a fresh agent** (a short handoff: the brief plus the last report) when it doesn't. Continuity lives in
    `docs/`, not in transcripts.
 2. **Batch feedback.** Collect the user's hands-on findings into one fix round. Don't send one issue at a time.
-3. **Small fixes get small agents.** A fix of a few dozen lines goes to a fresh agent (Haiku 5.5 is a candidate) with a
+3. **Small fixes get small agents.** A fix of a few dozen lines goes to a fresh agent (a small model is a candidate) with a
    tight brief that names the exact files to read — or the planner just makes it.
 4. **Lean verification.** Targeted tests while iterating; the full suite **once**, at the end.
-5. **Lean reading and reporting.** Read only what the brief needs. Don't re-read unchanged large files. Reports carry
+5. **Lean reading and reporting.** Read the decisions index, the brief, and what the brief names: the log entries it
+   cites and the sections of `architecture.md` it points at. Not the whole log, not every doc. Don't re-read unchanged large files. Reports carry
    pass/fail lines and trimmed excerpts, not full output.
-
-## Report format (every round)
-
-```
-## Status: done | partial | blocked
-## Implemented        — bullets, per brief item ID
-## Verification       — commands run + trimmed output
-## Deviations         — anything done differently from the brief, and why
-## Issues / conflicts — with evidence
-## Proposals          — out-of-scope ideas, awaiting approval
-## Files changed      — list
-```
 
 ## Branches, worktrees and commits
 
@@ -133,14 +133,20 @@ the amount of code it writes.
   Conventional Commits (`fix(E-32): …`, `docs(hardening): …`) and cite finding IDs (D-17). A PR (only when the user asks for one)
   explains the behaviour change, lists the validation commands run, and shows before/after Dart for emitter changes.
 - **Worktrees.** Each implementer works in its own git worktree, which **the planner creates from the milestone branch**
-  (`git worktree add .claude/worktrees/<brief-id> -b <brief-id> <branch>`), so the agent's tree already holds the brief.
+  (`git worktree add .claude/worktrees/<brief-id> -b <brief-id> <branch>`) **after committing the approved brief**, so
+  the agent's tree already holds the brief.
   (The harness's own `isolation: worktree` branches from the default branch, which may lack the brief.) Git-ignored
   inputs such as test data are symlinked from the main checkout. Each worktree runs its own `pnpm install --frozen-lockfile` (the pnpm store is shared, so this is fast).
 - **One agent at a time** by default. Parallel agents only on the user's request, in separate worktrees, with the files
   each may touch written into the briefs.
-- **Commits.** The planner commits verified checkpoints after the user's review (`/d3-merge`). Messages are descriptive
-  (`M1: parser with error recovery`) with no AI attribution.
-- **At every merge**, in the same change: `CHANGELOG.md` Unreleased, `roadmap.md`'s status, `issues.md`, the brief's
+- **Commits.** The planner commits an approved brief (`Docs: <id> brief approved`), and verified work after the user's
+  review (`/d3-merge`). Messages are descriptive (`HG-2: input boundary and CLI reporting`) with no AI attribution.
+  A phase checkpoint inside a long brief may be committed on the brief's branch.
+- **Merging** (`/d3-merge`): review and commit on the brief's branch; `git merge --no-ff --no-commit` from the main
+  checkout; the registers below updated **inside the merge commit**; then the gate on the merged result. A failure there
+  is fixed on the milestone branch before anything else merges. After the merge, `refactor/orchestration` is pushed
+  (standing approval); `main`, tags and publishing still need the user.
+- **At every merge**, in the merge commit: `CHANGELOG.md` Unreleased, `roadmap.md`'s status, `issues.md`, the brief's
   status line, any procedure in `docs/procedures/` whose steps the round changed; when a stage-register finding is touched, its row in `docs/hardening/stage-register/FINDINGS.md` and its area file; for an HG brief,
   its rows in `docs/hardening/findings.md`.
 - **Audits** are done outside the loop, in the git-ignored `/audit/` folder, and taken in with `/d3-audit intake`: the
@@ -149,7 +155,7 @@ the amount of code it writes.
 
 ## Verification
 
-- **Gate** — must pass before a merge:
+- **Gate** — the implementer runs it before reporting done; the planner runs it on the merged result. Both must pass:
 
   ```
   pnpm exec tsc --noEmit && pnpm test && pnpm test:s2 && pnpm test:s3 && pnpm test:s4 \

@@ -10,10 +10,12 @@ pipeline is `src/cli.ts` → `src/transpiler.ts` → symbol generation, semantic
 This repository follows **D3** (docs-driven development). `docs/` is authoritative and the only shared state:
 
 - `docs/README.md` — index; `docs/architecture.md` — components, flow, invariants;
-- `docs/decisions.md` — the decision list (`D-NN`); don't contradict a decision, propose a superseding one;
-- `docs/process.md` — roles, guardrails (including coding style and testing conventions), the merge gate and test
+- `docs/decisions.md` — the decisions in force, one line each (`D-NN`, plus the global `HD-NN`); the full text and
+  reasons are in `docs/decisions-log.md`, read by ID. Don't contradict a decision; propose a superseding one;
+- `docs/process.md` — roles, project guardrails P1–P8 (including coding style and testing conventions), the merge gate and test
   tiers; `docs/roadmap.md` — status;
-- `docs/hardening/` — the hardening gate: findings register, `HD-NN` decisions, `HG-N` briefs, imported audits.
+- `docs/hardening/` — the hardening gate: findings register, `HD-NN` decisions (index `decisions.md`, log
+  `decisions-log.md`), `HG-N` briefs, imported audits.
   `docs/hardening/stage-register/` is the pre-D3 per-area audit; its `D-nn` / `I-nn` are **finding** IDs, not
   decisions or issues (D-17).
 

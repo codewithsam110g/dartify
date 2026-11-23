@@ -12,7 +12,8 @@ done, a fresh, clean audit checks the fixes against [findings.md](findings.md).
 
 | Path | What |
 |---|---|
-| [decisions.md](decisions.md) | The gate's decisions, **HD-NN**. As binding as `D-NN`; where one changes a `D-NN`, that row in [../decisions.md](../decisions.md) points here |
+| [decisions.md](decisions.md) | The gate's decisions in force, **HD-NN**, one line each. As binding as `D-NN`; a global one also has a row in [../decisions.md](../decisions.md) |
+| [decisions-log.md](decisions-log.md) | Every HD with its reasons and history, append-only; where one changes a `D-NN`, that entry in [../decisions-log.md](../decisions-log.md) points here |
 | [pending.md](pending.md) | Decisions proposed but not yet agreed, kept until their brief comes up |
 | [findings.md](findings.md) | The register: every finding with its reach, decision, brief and status |
 | [milestones/](milestones/) | The gate's briefs, **HG-N** |
@@ -27,14 +28,17 @@ done, a fresh, clean audit checks the fixes against [findings.md](findings.md).
    current tree: *Agree*, *Agree with qualification*, *Probable* (mechanism plausible, evidence incomplete), *Duplicate of*,
    *Disagree* (pushed back, with evidence), *Already fixed*. New defects found while verifying are `VFY-NNN`. The
    verification is a document of its own; it is not softened to agree with the audit, and not inflated to look thorough.
-3. **Triage with the user.** The verdicts, the proposed decisions and the proposed brief split are agreed before anything
-   is imported.
+3. **Triage with the user.** The verdicts, the proposed decisions, the **fix set** (which findings this gate fixes;
+   the rest are Deferred or Accepted, by the user's choice) and the brief split for it are agreed before anything is
+   imported.
 4. **Import.** The audit's documents are copied into `audits/NN-<kind>-<sha7>/` (renamed to lowercase, links rewritten,
    local paths and private details removed; every rename listed in that folder's README). Run artifacts stay in `/audit/`.
 5. **Register and plan.** Findings go into [findings.md](findings.md); agreed decisions into [decisions.md](decisions.md),
    the rest into [pending.md](pending.md); briefs HG-1… into [milestones/](milestones/); a roadmap row for the gate.
-6. **Close.** Each HG brief updates its rows at merge. The gate closes when the exit criteria hold and a closing audit
-   has checked every row.
+6. **Close.** Each HG brief updates its rows at merge. The gate closes when the fix set is done, no row is still Open
+   and the exit criteria hold. A closing audit checks the fix set's rows when the fix set was large or held high
+   findings; a small one may close on the planner's check. Deferred rows stay in the register with their triggers and
+   are fixed by ordinary briefs or the next gate.
 
 ## IDs
 
@@ -46,12 +50,21 @@ done, a fresh, clean audit checks the fixes against [findings.md](findings.md).
 - **PLN-NNN**: defects the planner finds during the gate, outside the audits.
 - **HD-NN**: hardening decisions. **HG-N**: hardening briefs.
 
+## The fix set
+
+Agreed with the user on 2026-11-05 (D-30) and confirmed at the D3 2.3.0 upgrade on 2026-11-23: **every row of
+[findings.md](findings.md)** — the 48 distinct defects of the two release audits, their duplicates, `T-11` and the two
+`VFY` findings. Nothing is Deferred or Accepted. On 2026-11-23, 19 were fixed (HG-1 to HG-3 and `CA-33`) and 31 Open,
+all in briefs HG-4 to HG-8. The risks and suggestions `RS-NN` in [../issues.md](../issues.md) are not register rows and
+not in the fix set; the planner proposes a triage of them to the user before the closing audit (fix before `1.0.0`,
+or record as a known limitation).
+
 ## Exit criteria
 
-- Every finding in [findings.md](findings.md) is `Fixed`, or closed by an explicit HD decision (Won't fix / known issue,
-  with the reason) — none by omission (D-30).
+- No row of [findings.md](findings.md) is `Open`: every finding in the fix set is `Fixed`, or closed by an explicit HD
+  decision (Won't fix / known issue, with the reason) — none by omission (D-30).
 - Each fix carries a regression test (a reproducer from the audit becomes a test) and every site of the finding's
-  *class* was checked, not only its wording (process.md guardrail 18).
+  *class* was checked, not only its wording (process.md guardrail P6).
 - The gate in [../process.md](../process.md) is green on macOS and `linuxbox`, and `pnpm test:stress` is clean.
 - The documented numbers (README, ROADMAP, CLAUDE.md, process.md) are re-measured (`CA-21`).
 - A fresh closing audit has checked every row.

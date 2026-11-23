@@ -1,0 +1,264 @@
+# Decisions (full log)
+
+Every decision ever made here, in order, with its reasons: accepted, superseded, deferred and pending alike. This file
+is **append-only**. The only edit to an existing entry is its **Status** line, when a later decision supersedes or
+refines it, or when a pending or observed one is settled.
+
+What is in force now is listed in [decisions.md](decisions.md). Nobody needs to read this file through: open the
+entries a brief cites, by ID (`### D-NN`). Hardening decisions (`HD-NN`) have their own log,
+[hardening/decisions-log.md](hardening/decisions-log.md).
+
+**Entry format**
+
+```
+### D-NN: short title
+- **Status:** Accepted | Superseded by D-NN | Refined by D-NN | Deferred | Pending | Observed
+- **Scope:** global | area: <name>
+- **Date:** YYYY-MM-DD
+- **Decision:** what was decided, as precisely as it needs to be.
+- **Why:** the reasons, and the alternatives turned down.
+- **Supersedes:** D-NN — what changed and why the old decision no longer holds.   (only when it replaces one)
+- **Ref:** a doc, an ADR, a brief item.                                           (optional)
+```
+
+A superseding entry carries enough of the old decision's story that a reader understands the change without opening
+the old entry; the old entry stays for the rest.
+
+**History of this file.** D-01–D-32 were moved here unchanged from the one-table `decisions.md` at the D3 2.0.0 upgrade
+(2026-11-23). In that format the reasons were written into the decision itself, so those entries have no separate
+**Why** line. D-05–D-18 were the project's documented choices in `PLAN.md` / `CLAUDE.md` before D3 adoption; D-19–D-29
+were recorded from the code as Observed and confirmed by the user at adoption (2026-11-05). Long-form reasoning for
+D-05–D-15 is in [history/plan-s0-s6.md](history/plan-s0-s6.md).
+
+---
+
+### D-01: Project name
+- **Status:** Accepted
+- **Scope:** global
+- **Date:** 2026-11-05
+- **Decision:** Project name **dartify**, published to npm as **`dart_bindgen`**. Public GitHub repository `codewithsam110g/dartify`. Solo-developer project.
+- **Ref:** `package.json`
+
+### D-02: Licence
+- **Status:** Accepted
+- **Scope:** global
+- **Date:** 2026-11-05
+- **Decision:** License: **Apache-2.0**.
+- **Ref:** `LICENSE`
+
+### D-03: Process
+- **Status:** Refined by D-33
+- **Scope:** global
+- **Date:** 2026-11-05
+- **Decision:** Process: **D3** (docs-driven development) with a planner/implementer loop, per `docs/process.md`.
+- **Ref:** [process.md](process.md)
+
+### D-04: Commits and attribution
+- **Status:** Accepted
+- **Scope:** global
+- **Date:** 2026-11-05
+- **Decision:** **No commits by implementation agents.** The planner commits verified checkpoints after review. **No AI attribution** in commits, PRs, code or docs.
+- **Ref:** [process.md](process.md)
+
+### D-05: v1 is a js_facade_gen drop-in targeting package:js
+- **Status:** Refined by D-31
+- **Scope:** global
+- **Date:** 2026-11-05
+- **Decision:** **v1 is a drop-in replacement for the archived `dart-lang/js_facade_gen`, targeting `package:js`.** Deliberate: existing users' `package:js` / `dart:html` dependencies extend past the generated bindings, so swapping the tool is near-zero friction where a migration is a project. v1 also emits the `dart:html` / `dart:typed_data` substitution imports js_facade_gen produced. Do not propose migrating the primary backend to `dart:js_interop`. The README states the `package:js` target explicitly.
+- **Ref:** [history/plan-s0-s6.md](history/plan-s0-s6.md) "Product direction"
+
+### D-06: v2 adds a dart:js_interop backend behind a flag
+- **Status:** Accepted
+- **Scope:** area: v2
+- **Date:** 2026-11-05
+- **Decision:** **v2 adds a `dart:js_interop` backend behind a CLI flag** — a second `Backend` (`src/engine/emitter/backend.ts`) consuming the same owned `LinkedProgram`, not a second compiler. Platform types map to `package:web` instead of `dart:html`.
+- **Ref:** [roadmap.md](roadmap.md)
+
+### D-07: Versioning: the next published version is 1.0.0
+- **Status:** Accepted
+- **Scope:** global
+- **Date:** 2026-11-05
+- **Decision:** **Versioning: the next published version is `1.0.0`.** No 0.6/0.7/0.8/0.9 (that ladder was drawn against the deleted 5-pass architecture and is void); no intermediate point releases. Optional `1.0.0-beta.n` under the npm `next` tag before the `latest` promotion. After v1: `2.0.0` (D-06). `0.5.0` stays on `main` until v1 replaces it wholesale.
+- **Ref:** [history/plan-s0-s6.md](history/plan-s0-s6.md) "Release policy"
+
+### D-08: The input contract is declaration files
+- **Status:** Accepted
+- **Scope:** global
+- **Date:** 2026-11-05
+- **Decision:** **The input contract is declaration files**, not arbitrary executable `.ts`: ambient/exported declarations, declaration merging, module/global augmentation and type syntax. No function-body, statement, implementation-inference or general expression lowering.
+
+### D-09: Never degrade silently
+- **Status:** Accepted
+- **Scope:** global
+- **Date:** 2026-11-05
+- **Decision:** **Never degrade silently.** Every unrepresentable construct survives into the output with its origin visible, and unsupported cases get a diagnostic.
+- **Ref:** design principle 1
+
+### D-10: Degrade to a named type, never bare dynamic
+- **Status:** Accepted
+- **Scope:** global
+- **Date:** 2026-11-05
+- **Decision:** **Degrade to a *named* type, never bare `dynamic`** (`E-16`): mint a documented `typedef KeyOfBoxString = dynamic;` stated once, and use the name at every use site.
+- **Ref:** design principle 2
+
+### D-11: The IR is the contract
+- **Status:** Accepted
+- **Scope:** global
+- **Date:** 2026-11-05
+- **Decision:** **The IR is the contract**: anything not captured at parse time is unrecoverable. IR nodes retain the source `name`; output identity lives in `dartName` / `jsName` and reference `resolvedDartName`. Never recover a JS spelling by splitting a Dart identifier.
+- **Ref:** design principle 3
+
+### D-12: The linker owns cross-declaration semantics
+- **Status:** Accepted
+- **Scope:** global
+- **Date:** 2026-11-05
+- **Decision:** **The linker owns cross-declaration semantics** (overloads, augmentation, renaming, imports). Linking returns an owned `LinkedProgram` that backends consume explicitly.
+- **Ref:** design principle 4
+
+### D-13: Instruments are not pipeline stages
+- **Status:** Accepted
+- **Scope:** global
+- **Date:** 2026-11-05
+- **Decision:** **Instruments are not pipeline stages.** The dependency graph, IR dumps and diagnostics consume phase output and live outside the shipped entry graph (`tools/graph.ts`, `tools/ir.ts`). When the graph was imported from `linkerPhase`, `@viz-js/viz` was 95% of the bundle (finding `D-07`).
+- **Ref:** design principle 5
+
+### D-14: dart analyze is the acceptance test; analyzer-clean is not "works"
+- **Status:** Accepted
+- **Scope:** global
+- **Date:** 2026-11-05
+- **Decision:** **`dart analyze` is the v1 acceptance test**, gated by an exact categorized census (`test/dart/baseline.json`): a new category, changed count or missing one fails. Analyzer-clean is **not** "works": dispatch and local type capture are proven by the dart2js runtime probe (`def_files/synthetic/runtime/`) and the e2e suite against the real npm packages.
+- **Ref:** [history/plan-s0-s6.md](history/plan-s0-s6.md) "The v1 acceptance test"
+
+### D-15: h3 is the real consumer and gate
+- **Status:** Accepted
+- **Scope:** global
+- **Date:** 2026-11-05
+- **Decision:** **h3 is the real consumer and gate.** The author maintains uber/h3's Dart bindings, generated by js_facade_gen; `def_files/h3/h3.d.ts` is the motivating input and `h3_web.golden.dart` (63/63 declarations reproduced) is a floor that must not break — never evidence that anything else works (h3 has no `extends`, `implements`, generics, interfaces or cross-file imports).
+- **Ref:** [architecture.md](architecture.md) "Purpose"
+
+### D-16: Watch output equals a cold build
+- **Status:** Accepted
+- **Scope:** global
+- **Date:** 2026-11-05
+- **Decision:** **Watch mode output equals a cold build, byte for byte.** When unsure, invalidate more. Every new invalidation shortcut needs a differential edit in `test/watch-differential.test.ts`; heritage and structural-shape changes re-render everything.
+
+### D-17: Finding IDs are stable
+- **Status:** Accepted
+- **Scope:** global
+- **Date:** 2026-11-05
+- **Decision:** **Finding IDs are stable**: never renumbered or deleted (renumbering was considered at adoption and rejected: hundreds of commit messages, the CHANGELOG, tests and both release audits cite them, and history can't be rewritten); resolved ones are marked `[FIXED]`. Commit messages and PR text cite them. Pre-D3 finding prefixes (`R P T I L E D X W CA DAR`) coexist with D3's `D-NN` / `I-NN` as described under Rules above.
+- **Ref:** [hardening/stage-register/README.md](hardening/stage-register/README.md)
+
+### D-18: Branches
+- **Status:** Accepted
+- **Scope:** global
+- **Date:** 2026-11-05
+- **Decision:** **Branches:** `refactor/orchestration` is the working branch (broken states between briefs are fine); `main` is what ships to npm and is touched only at a release.
+- **Ref:** [process.md](process.md)
+
+### D-19: Three-phase pipeline
+- **Status:** Accepted
+- **Scope:** area: pipeline
+- **Date:** 2026-11-05
+- **Decision:** **Three-phase pipeline**: symbol generation (`phase/symbolGeneration.ts` → `parser/*` → IR → `SymbolTable`) → semantic + linker (`semantic/*`, `linkerPhase.ts`) → emission (`phase/emitterPhase.ts` → `Backend`). `Transpiler` seams: `analyze()`, `analyzeProgram()`, `render()`, `transpile()`, static `transpileFromString()`.
+- **Ref:** `src/transpiler.ts`
+
+### D-20: Run-owned compiler state
+- **Status:** Accepted
+- **Scope:** global
+- **Date:** 2026-11-05
+- **Decision:** **Run-owned compiler state** (task 4.11): each `Transpiler` call owns its project, resolution accumulators, symbol table, namespace aliases and diagnostics. No singleton, broad mutable `CompilationContext` or serialization lock; phases get narrow dependencies; generation diagnostics are returned, never logged through global state. The immutable parser `ParseContext` is unrelated and stays.
+- **Ref:** [milestones/S4-pre-s5-barrier.md](milestones/S4-pre-s5-barrier.md)
+
+### D-21: FQN scheme
+- **Status:** Accepted
+- **Scope:** area: symbols
+- **Date:** 2026-11-05
+- **Decision:** **FQN scheme**: `<abs file path>::<scope|segments|>Name`; `::` splits physical from logical, `|` splits scope segments; anonymous hoisted types are `<file>::Anon_<sanitised scope>`, marked explicitly (provenance is never inferred from the `Anon_` prefix).
+- **Ref:** `src/symbol/fqn.ts`
+
+### D-22: Platform types come from browserTypes.ts
+- **Status:** Refined by HD-10
+- **Scope:** global
+- **Date:** 2026-11-05
+- **Decision:** (a committed validator). **Platform types** come from `src/engine/emitter/packagejs/browserTypes.ts`, a port of js_facade_gen's `lib/dart_libraries_for_browser_types.ts` validated against Dart SDK 3.13 (500 of 633 entries kept). It is generated: regenerate and re-validate, never hand-edit. Entries match checker-confirmed `IRType.host` identity (`I-15`), never a leaf spelling. `Partial`/`Required`/`Readonly`/`NonNullable` lower to their argument; every other unmapped host type is a named `dynamic` typedef (`E-36`).
+- **Ref:** `browserTypes.ts`
+
+### D-23: Never emit the shapes that crash the Dart 3.13 analyzer
+- **Status:** Accepted
+- **Scope:** area: emitter
+- **Date:** 2026-11-05
+- **Decision:** **Never emit the two shapes that crash the Dart 3.13 analyzer** (`E-37`): a type-parameter bound naming a `dynamic` typedef, and a `dynamic` typedef instantiated with a generic function's own type parameter. Bounds are emitted only when class-like; dynamic-like aliases drop their arguments.
+
+### D-24: Overrides must be provable
+- **Status:** Accepted
+- **Scope:** area: emitter
+- **Date:** 2026-11-05
+- **Decision:** **Overrides must be provable against every overridden declaration**, not only the nearest (TypeScript checks structurally, Dart nominally): `provableSubtype`, the inherited-member chain, `covariant` and parameter padding.
+- **Ref:** `src/engine/emitter/packagejs/`
+
+### D-25: Computed and symbol keys
+- **Status:** Accepted
+- **Scope:** area: emitter
+- **Date:** 2026-11-05
+- **Decision:** **Computed / symbol keys** are retained in the IR and emitted as an explicit unsupported diagnostic; a symbol expression is never stringified.
+
+### D-26: Emission errors are contained and visible
+- **Status:** Accepted
+- **Scope:** area: emitter
+- **Date:** 2026-11-05
+- **Decision:** **Emission errors are contained and visible**: each declaration is wrapped in a `try/catch` that produces a `// ERROR emitting …` marker plus an `EMIT_ERROR` diagnostic. The stress tier asserts on output (no markers, no returned errors), not merely on the absence of an exception; new tiers do the same.
+- **Ref:** `test/stress.test.ts`
+
+### D-27: Reference ledgers change only deliberately
+- **Status:** Accepted
+- **Scope:** global
+- **Date:** 2026-11-05
+- **Decision:** **Reference ledgers change only deliberately.** `test/conformance/ledger.json` fails both when a parity case regresses and when a non-parity case starts matching (promote it with the reason removed); `test/dart/baseline.json` is exact.
+- **Ref:** `test/conformance/`
+
+### D-28: Toolchain
+- **Status:** Refined by D-32
+- **Scope:** global
+- **Date:** 2026-11-05
+- **Decision:** (Node floor). **Toolchain**: pnpm (`packageManager` pinned, `pnpm-lock.yaml`); Node `^20.19.0 \|\| ^22.12.0 \|\| >=23` (floor set by `yargs@18`); ESM bundle via tsup; `ts-morph` ≥ 28 (tuple `OptionalTypeNode`, `T-10`). Generated `*.dart` is git-ignored; hand-written Dart under `def_files/**` and `test/**` is allow-listed (`X-16`).
+- **Ref:** `package.json`, `.gitignore`
+
+### D-29: The legacy implementation is an exhibit
+- **Status:** Accepted
+- **Scope:** global
+- **Date:** 2026-11-05
+- **Decision:** **`docs/history/legacy/`** is the author's original 3-day implementation, kept as an architectural exhibit: not built, not type-checked, not to be "cleaned up".
+- **Ref:** [history/README.md](history/README.md)
+
+### D-30: Hardening before release and v2
+- **Status:** Accepted
+- **Scope:** area: release
+- **Date:** 2026-11-05
+- **Decision:** **Hardening before release and v2.** Every verified finding of the v1 release audits (the 48 of the combined master report) and the open pre-D3 findings go through the hardening gate ([hardening/](hardening/README.md)) before the `1.0.0` publish; v2 starts after the publish. A finding that turns out impractical to fix is closed only by an explicit HD decision (Won't fix / known issue), never by omission.
+- **Ref:** [roadmap.md](roadmap.md)
+
+### D-31: js_facade_gen parity is a floor, not the goal
+- **Status:** Accepted
+- **Scope:** global
+- **Date:** 2026-11-05
+- **Decision:** **Refines D-05: js_facade_gen parity is a floor, not the goal.** dartify's aim is type safety and a better developer experience instead of `dynamic` everywhere. Output matches js_facade_gen where that serves users and may be better where it can (named types, correct dispatch, typed interop). Every departure is deliberate: recorded in `test/conformance/ledger.json` (D-27) or, for a design-level one, in an HD. Command-line parity is best effort (HD-07).
+- **Supersedes:** D-05 (refines it; the reason is in the Decision line above)
+- **Ref:** [hardening/decisions.md](hardening/decisions.md) HD-02, HD-07
+
+### D-32: Node 22.12 is the floor
+- **Status:** Accepted
+- **Scope:** area: toolchain
+- **Date:** 2026-11-05
+- **Decision:** **Refines D-28: Node 22.12 is the floor; Node 20 is dropped.** `engines.node` becomes `^22.12.0 \|\| >=24`; the CI Node matrix is 22.12.0, 24.x and 26.x (the floor of each supported line plus the current one); the bundle targets `node22`. Node 20 reached end-of-life on 2026-04-30, and the test runner chosen in HG-1 (vitest 5) supports only `^22.12.0 \|\| ^24.0.0 \|\| >=26.0.0`. Breaking for anyone running dartify on Node 20 — `0.5.0` declared no `engines` — so the `1.0.0` CHANGELOG states it.
+- **Supersedes:** D-28 (refines it; the reason is in the Decision line above)
+- **Ref:** [hardening/milestones/HG-1.md](hardening/milestones/HG-1.md)
+
+### D-33: Who implements is chosen per piece of work
+- **Status:** Accepted
+- **Scope:** global
+- **Date:** 2026-11-23
+- **Decision:** **Refines D-03: who implements a piece of work is chosen per piece of work.** Process: D3, per `docs/process.md`. The planner does small work itself (a few files, no new design, reviewable in one sitting) and hands brief-sized work to an implementer agent; either way the work follows the same docs-first rules, gate and merge.
+- **Supersedes:** D-03 (refines it; the reason is in the Decision line above)
+- **Ref:** [process.md](process.md)
+

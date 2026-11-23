@@ -10,7 +10,10 @@ each row.
   producers can emit; **A** only through a direct API call or a hostile input; **T** only in tests or tools; **D** docs.
 - **Decision**: the HD that governs the fix ([decisions.md](decisions.md) or [pending.md](pending.md)); — means a plain
   defect against existing decisions.
-- **Status**: `Open`, `Fixed (HG-N[, version])`, `Won't fix (reason)`, `Duplicate of …`, `Not a defect (evidence)`.
+- **Status**: `Open` (in the fix set, not yet fixed), `Fixed (HG-N[, version])`, `Deferred (revisit when …)` (real, not
+  in this gate's fix set; names what brings it back), `Accepted (reason, date)` (a risk the user chose to live with),
+  `Won't fix (reason)` (decided never to), `Duplicate of …`, `Not a defect (evidence)`. The gate closes when no row is
+  `Open`. The fix set is every row ([README](README.md#the-fix-set)).
 
 | ID | Finding | Severity | Verdict | Reach | Decision | Brief | Status |
 |----|---------|----------|---------|-------|----------|-------|--------|

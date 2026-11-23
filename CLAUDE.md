@@ -7,8 +7,9 @@ itself depends on.
 
 ## Source of truth
 
-`docs/` is authoritative. Read `docs/architecture.md` and `docs/decisions.md` before any change; `docs/README.md` is the
-index (reference data, corpora). Refer to decisions by ID (`D-NN`). Don't contradict a decision; propose a superseding
+`docs/` is authoritative. Read `docs/architecture.md` and `docs/decisions.md` (the decisions in force, one line each)
+before any change; open entries in `docs/decisions-log.md` by ID when the work depends on their reasons, not the whole
+log. `docs/README.md` is the index (reference data, corpora). Refer to decisions by ID (`D-NN`). Don't contradict a decision; propose a superseding
 one instead. `D-01`–`D-07` and `I-01`–`I-15` also exist as pre-D3 **finding** IDs in
 `docs/hardening/stage-register/`; outside it a bare `D-NN` / `I-NN` is a decision / issue (D-17).
 
@@ -99,7 +100,7 @@ zero warnings; the only output is `dart:html`/`dart:svg` deprecation info.
   `typeof` nodes cost ~60 ms. The question is never "can Dart represent this" but "can dartify *find out* what it means".
 - **A finding's wording is not its defect class.** `T-05` was fixed exactly as worded while `ParenthesizedType` and
   `readonly` had the same bug (`T-17`). Before closing a finding, enumerate every site of the class (process.md
-  guardrail 18).
+  guardrail P6).
 - **"Nothing throws" is much weaker than it sounds** (D-26): per-declaration `try/catch` turns errors into
   `// ERROR emitting …` markers. Assert on output, never on the absence of an exception.
 - **The Dart 3.13 analyzer crashes on two shapes** (`E-37`, D-23). If `dart analyze` prints a stack trace, look there.

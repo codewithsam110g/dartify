@@ -17,7 +17,7 @@ number it will keep.
 
 | Area | Active decisions |
 |------|------------------|
-| types | HD-02, HD-11, HD-24, HD-25, HD-26 |
+| types | HD-02, HD-11, HD-24, HD-25, HD-26, HD-27 |
 | CLI | HD-04, HD-07, HD-14, HD-15 |
 | generation | HD-16 |
 | exports | HD-05, HD-17, HD-18, HD-19, HD-20, HD-21 |

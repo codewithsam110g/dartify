@@ -38,6 +38,9 @@
     "dates_shared": {},
     "dates_augment": {},
     "construction": {},
-    "consumers": {}
+    "generics": {},
+    "generics_augment": {},
+    "consumers": {},
+    "generic_consumers": {}
   }
 }

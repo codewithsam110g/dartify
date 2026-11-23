@@ -19,6 +19,13 @@ import {
   parseTypeParameters,
 } from "@parser/signature";
 import { parseType } from "./type";
+import { freeTypeParameters } from "./typeScope";
+import { forEachIRType } from "@ir/visit";
+import { IRTypeParam } from "@ir/signature";
+
+function holdsTypeLiteral(node: ts.Node): boolean {
+  return ts.Node.isTypeLiteral(node) || node.getDescendantsOfKind(ts.SyntaxKind.TypeLiteral).length > 0;
+}
 
 export function handleTypeLiterals(
   node: ts.TypeLiteralNode,
@@ -172,6 +179,47 @@ export function handleTypeLiterals(
     indexSignatures,
   };
 
+  // The literal is hoisted out of the signature it was written in, so the type
+  // parameters of that signature that it uses go with it as its own: the hoisted
+  // declaration is generic over them and every use passes them on.
+  const used = new Set<string>();
+  forEachIRType(anonymousInterface, (type) => {
+    if (type.kind === TypeKind.TypeReference && !type.reference && !type.host) used.add(type.name);
+  });
+  // Only what the literal's lowering mentions: a parameter that appears in
+  // nothing but an unrepresentable construct (`keyof T`) is not part of any
+  // Dart type the declaration states.
+  const free = freeTypeParameters(node).filter((parameter) => used.has(parameter.getName()));
+  // A bound that names another parameter (`T extends U`) needs it declared too.
+  for (const parameter of free) {
+    const constraint = parameter.getConstraint();
+    if (!constraint || holdsTypeLiteral(constraint)) continue;
+    for (const dependency of freeTypeParameters(constraint)) {
+      if (!free.includes(dependency)) free.push(dependency);
+    }
+  }
+  free.sort((a, b) => a.getPos() - b.getPos());
+  anonymousInterface.typeParams = free.map((parameter, index): IRTypeParam => {
+    const constraint = parameter.getConstraint();
+    return {
+      ...nodeMetadata(parameter),
+      name: parameter.getName(),
+      // A bound is carried so the declaration's own uses of the parameter satisfy
+      // the bounds of the types they name (`Mesh<T>` needs `T extends Geometry`).
+      // One that holds a literal of its own is not: parsing it again would hoist
+      // that literal again, and `T extends { next: T }` would never end.
+      ...(constraint && !holdsTypeLiteral(constraint)
+        ? {
+            constraint: parseType(
+              constraint,
+              depth + 1,
+              context.child(`freeTypeParam_${index}_${parameter.getName()}`).child("constraint"),
+            ),
+          }
+        : {}),
+    };
+  });
+
   context.registerHoisted(anonymousFQN, anonymousInterface);
 
   return {
@@ -179,7 +227,12 @@ export function handleTypeLiterals(
     kind: TypeKind.TypeReference,
     name: anonymousName,
     isNullable: false,
-    genericArgs: [],
+    genericArgs: free.map((parameter) => ({
+      kind: TypeKind.TypeReference,
+      name: parameter.getName(),
+      isNullable: false,
+      genericArgs: [],
+    })),
     reference: {
       writtenName: anonymousName,
       lookup: { kind: "checker", candidates: [anonymousFQN] },

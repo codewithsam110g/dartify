@@ -81,6 +81,22 @@ const EDITS: Edit[] = [
   { name: "globals: edit the script file", file: "script.d.ts", apply: replace("  x: number;\n", "  x: number;\n  y: string;\n") },
   { name: "locations: shift every line of a file", file: "derived.d.ts", apply: (text) => `\n\n// moved\n\n${text}` },
   { name: "inheritance: edit the grandchild", file: "grand.d.ts", apply: replace("play(): void;", "play(speed: number): void;") },
+  // Generic type environments: what a subclass inherits is written through its heritage.
+  {
+    name: "generics: this and a hoisted literal over the class parameter reach the subclasses",
+    file: "base.d.ts",
+    apply: replace("  feed(food: T, extra?: string): void;\n", "  feed(food: T, extra?: string): void;\n  self(): this;\n  wrap(x: { held: T }): { held: T };\n"),
+  },
+  { name: "generics: an inherited constructor follows the superclass's parameters", file: "base.d.ts", apply: replace("  constructor(name: string);\n", "  constructor(name: string, seed?: T);\n") },
+  { name: "generics: a raw heritage takes the default for the inherited constructor", file: "derived.d.ts", apply: replace("extends Animal<Shape>", "extends Animal") },
+  { name: "generics: the heritage argument is back", file: "derived.d.ts", apply: replace("extends Animal {", "extends Animal<Shape> {") },
+  {
+    name: "generics: a nullable alias and a function using it",
+    file: "base.d.ts",
+    apply: (text) => `${text}\nexport type Maybe<T> = T | null;\nexport declare function maybe(x: Maybe<string>): Maybe<number>;\n`,
+  },
+  { name: "generics: the alias becomes dynamic and drops its arguments", file: "base.d.ts", apply: replace("export type Maybe<T> = T | null;", "export type Maybe<T> = any;") },
+  { name: "generics: a default now names an earlier parameter", file: "base.d.ts", apply: replace("export type Pair<A, B = A> =", "export type Pair<A, B = A[]> =") },
   {
     name: "files: import a new file",
     file: "derived.d.ts",

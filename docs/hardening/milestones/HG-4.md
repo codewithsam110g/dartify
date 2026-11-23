@@ -1,6 +1,6 @@
 # HG-4 brief: type and class fidelity
 
-**Status:** In progress (Phase A done 2026-11-23; Phase B running)
+**Status:** In progress (Phases A and B done 2026-11-23; fix1 proposed)
 **Implementer:** a fresh `implementer` (agent default) for Phase A; Phase B by the same agent or a fresh one, the
 planner's call at the Phase A review.
 **Branch:** `hg-4`, in a worktree the planner creates from `refactor/orchestration`.
@@ -143,6 +143,30 @@ predicate change and `constructorPlan`; checked the probe's expected output and 
 - Phase B: a fresh implementer (the Phase A agent is past the 300–400k guideline and Phase B is a different defect
   class), from the checkpoint commit.
 
+**Phase B review (2026-11-23).** Planner reran `tsc` (clean), `pnpm test` (618/16) and `pnpm test:dart` (7/7); read
+the source diff (5 files, +258/−64) and reproduced the leftovers below from the built CLI.
+- Accepted: HG4-7 to HG4-12 as built, with the P6 site list as reported. The `this` choice for D-24 (`Owner<own
+  params>`, substituted like any type; overrides proved by `reachesSupertype`) accepted.
+- Deviations 1–4 accepted (bounds carried with hoisted parameters, parameters used only by `keyof` not passed, the
+  globals fixture gaining `self(): this`, corpus count 1,712). The read-only `git diff --stat` slip: noted, no effect.
+- The brief was wrong that `shape.ts` needed binder-sensitive identity: `typeParams` were already in the key; corrected
+  here.
+- "No corpus instance" of a generic construct signature merged into a class: verified. three.js's 20 `new<T>`
+  signatures sit on `declare const X: { new<T>(…) }` with a type-alias companion, which Phase A reports as
+  `CONSTRUCT_SIGNATURE_UNSUPPORTED`.
+- New defects, registered at merge as PLN rows: `PLN-001` an overriding method's own type parameters were unbound in
+  the overridden signature (fixed here); `PLN-002` an alias's right-hand side read in the caller's scope (fixed here);
+  `PLN-003` a nullable function alias drops `| null` (`type Cb<T> = ((x: T) => void) | null` → non-nullable typedef;
+  base behaviour, no gated-corpus instance); `PLN-004` a generic construct signature merged into a class gives
+  `external Foo(U x)` plus `typedef U = dynamic` labelled "Unresolved TypeScript reference" (base behaviour, no corpus
+  instance); `PLN-005` a non-generic override of a generic method is an analyzer `invalid_override` (base behaviour;
+  override arity, `DAR-006`'s class: HG-6).
+- Risks, registered at merge: `RS-20` a JS array typed `List<X>` is `JSArray<dynamic>` under dart2js, so a typed
+  closure over it throws (Phase A); `RS-21` a `this`-typed result of an `Array<T>` augmentation is now a `List<T>.from`
+  copy (HD-23's typed-list conversion), so identity is lost where it was an untyped `List<dynamic>` before.
+- Planner findings: none at blocker grade; `PLN-003` and `PLN-004` are should-fix (same defect classes as DAR-010 and
+  HG4-8, P6), proposed to the user as fix1.
+
 ## History
 
 - Phase A done 2026-11-23 (implementer report; checkpoint commit on `hg-4`): `JSDate` (HD-24), `Date` augmentation,
@@ -150,3 +174,9 @@ predicate change and `constructorPlan`; checked the probe's expected output and 
   S2 2/2, S3 2/2, S4 54/54, S5 3/3, Dart 6/6, incremental 10/10, e2e 3/3, build, stress 1,704 files. h3 byte-identical;
   Leaflet `loaded` → `JSDate?` and gains `dartify_support.dart`; 35 `CONSTRUCT_SIGNATURE_UNSUPPORTED` (Leaflet 2,
   S5 1, synthetic 2, three.js 30).
+- Phase B done 2026-11-23 (fresh implementer; checkpoint commit on `hg-4`): defaults in the target environment,
+  inherited constructors substituted, nullable generic aliases keep arguments, generic hoisted literals, `this` with type
+  arguments; two more sites of the class fixed (`PLN-001`, `PLN-002`). Gate: suite 618/16, S2 2/2, S3 2/2, S4 54/54,
+  S5 3/3, Dart 7/7, incremental 10/10, e2e 3/3, build, stress 1,712 files, coverage 90.57 % lines. h3, S5 and the 90
+  conformance cases byte-identical; Leaflet 31 lines, three.js 26 files (95 `this` lines, hoisted generics, 28 lines
+  of unresolved `typedef … = dynamic` gone).

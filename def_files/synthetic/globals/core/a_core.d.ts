@@ -15,6 +15,8 @@ interface Array<T> {
   boxes(): Box<string>[];
   /** A generic container of a project type. */
   box(): Box<string>;
+  /** `this` in an augmentation is the extended type with its arguments: `List<T>`. */
+  self(): this;
 }
 interface ReadonlyArray<T> {
   second(): T;

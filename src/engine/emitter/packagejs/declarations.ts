@@ -12,7 +12,7 @@ import {
   IRSetAccessor,
 } from "@ir/interface";
 import { IRBindingName } from "@ir/node";
-import { IRConstructSignature, IRParameter } from "@ir/signature";
+import { IRConstructSignature, IRParameter, IRTypeParam } from "@ir/signature";
 import { IRType, TypeKind } from "@ir/type";
 import { IRTypeAlias } from "@ir/typealias";
 import { IRVariable } from "@ir/variable";
@@ -294,12 +294,39 @@ function reachesSupertype(fromFQN: string, toFQN: string, context: EmitContext):
   return false;
 }
 
+/**
+ * The context an overridden member's types are written in under the member that
+ * overrides it. A method's own type parameters are not in the class-level
+ * context it was inherited with: they stand for the overrider's, by position
+ * (TypeScript matches them so when it compares the signatures, and Dart needs the
+ * same count). A parameter the overrider has no counterpart for is left out of the
+ * scope, so a class-level name it shadows cannot answer for it.
+ */
+function overriddenContext(
+  inherited: InheritedMember,
+  ownTypeParams: readonly IRTypeParam[] | undefined,
+  ownContext: EmitContext,
+): EmitContext {
+  if (inherited.kind !== "method" || !ownTypeParams) return inherited.context;
+  const parentParams = (inherited.member as IRMethod).typeParams;
+  if (parentParams.length === 0) return inherited.context;
+  const scope = new Map(inherited.context.scope);
+  parentParams.forEach((parameter, index) => {
+    const own = ownTypeParams[index];
+    const text = own ? (ownContext.scope.get(own.name) ?? own.dartName ?? own.name) : undefined;
+    if (text) scope.set(parameter.name, text);
+    else scope.delete(parameter.name);
+  });
+  return { ...inherited.context, scope };
+}
+
 /** Emitted value type for an overriding member, corrected when unprovable. */
 function overrideValueType(
   member: IRBindingName & { isStatic: boolean },
   type: IRType,
   text: string,
   options: MemberOptions,
+  ownTypeParams?: readonly IRTypeParam[],
 ): string {
   if (member.isStatic) return text;
   const ancestors = options.inherited.get(jsName(member));
@@ -314,7 +341,7 @@ function overrideValueType(
       return parentType
         ? [{
             type: parentType,
-            context: inherited.context,
+            context: overriddenContext(inherited, ownTypeParams, options.context),
             optional:
               inherited.kind === "property" && (inherited.member as IRProperties).isOptional,
           }]
@@ -366,7 +393,9 @@ function overrideParameters(
           .filter((ancestor) => ancestor.kind === "method")
           .flatMap((ancestor) => {
             const other = (ancestor.member as IRMethod).parameters[index];
-            return other && !other.isRest ? [{ type: other.type, context: ancestor.context }] : [];
+            return other && !other.isRest
+              ? [{ type: other.type, context: overriddenContext(ancestor, method.typeParams, context) }]
+              : [];
           }),
       ];
       const related = (a: (typeof candidates)[number], b: (typeof candidates)[number]) =>
@@ -388,7 +417,10 @@ function overrideParameters(
   const ownHasRest = method.parameters.some((parameter) => parameter.isRest);
   if (!ownHasRest) {
     for (const extra of parent.parameters.slice(method.parameters.length)) {
-      entries.push({ parameter: { ...extra, isOptional: !extra.isRest }, context: inherited.context });
+      entries.push({
+        parameter: { ...extra, isOptional: !extra.isRest },
+        context: overriddenContext(inherited, method.typeParams, context),
+      });
     }
   }
   return formatMixedParameters(entries, modifier);
@@ -476,6 +508,7 @@ function emitMethod(method: IRMethod, sink: MemberSink, options: MemberOptions):
     method.returnType,
     emitType(method.returnType, context),
     { ...options, context },
+    method.typeParams,
   );
   const signature = `${returnType} %NAME%${emitTypeParams(method.typeParams, context)}(${overrideParameters(method, context, options)})`;
   const name = dartName(method);
@@ -1028,6 +1061,13 @@ interface ConstructorPlan {
   /** Public constructor signatures: the class's own, or inherited when it declares none. */
   callable: IRConstructSignature[];
   /**
+   * The context the signatures are written in. An inherited constructor is the
+   * superclass's, so its type parameters stand for the arguments the heritage
+   * clauses gave them (`Child extends Base<string>` inherits `Child(String value)`),
+   * through every level.
+   */
+  context: EmitContext;
+  /**
    * The class has TypeScript constructors (its own, or the ones it inherits)
    * and none is public: `new C()` is a TypeScript error, so Dart must not get
    * a constructor either (the implicit one would build a Dart object that
@@ -1050,23 +1090,28 @@ function constructorPlan(
   context: EmitContext,
   seen = new Set<IRClass>(),
 ): ConstructorPlan {
-  if (seen.has(declaration)) return { callable: [], forbidden: false };
+  if (seen.has(declaration)) return { callable: [], context, forbidden: false };
   seen.add(declaration);
   if (declaration.constructors.length > 0) {
     const callable = declaration.constructors.filter(
       (ctor) => ctor.visibility !== "private" && ctor.visibility !== "protected",
     );
-    if (callable.length > 0) return { callable, forbidden: false };
+    if (callable.length > 0) return { callable, context, forbidden: false };
     // Private wins the label: a class with any private constructor is never extended.
     const hiddenBy = declaration.constructors.some((ctor) => ctor.visibility === "private")
       ? "private"
       : "protected";
-    return { callable, forbidden: true, hiddenBy };
+    return { callable, context, forbidden: true, hiddenBy };
   }
-  if (!declaration.extends) return { callable: [], forbidden: false };
+  if (!declaration.extends) return { callable: [], context, forbidden: false };
   const target = heritageTarget(declaration.extends, context);
-  if (target?.facet.ir.kind !== IRDeclKind.Class) return { callable: [], forbidden: false };
-  return constructorPlan(target.facet.ir as IRClass, context, seen);
+  if (target?.facet.ir.kind !== IRDeclKind.Class) return { callable: [], context, forbidden: false };
+  const parent = target.facet.ir as IRClass;
+  return constructorPlan(
+    parent,
+    withSubstitution(context, parent.typeParams, declaration.extends.genericArgs, context),
+    seen,
+  );
 }
 
 // ---------------------------------------------------------------------------
@@ -1091,9 +1136,9 @@ export function emitClass(
 
   const sink: MemberSink = { body: [], extension: [], topLevel: [] };
   const scoped = memberContext(declaration, inner);
-  const constructors = constructorPlan(declaration, inner);
+  const constructors = constructorPlan(declaration, scoped.context);
   if (constructors.callable.length > 0) {
-    sink.body.push(...constructorLines(name, constructors.callable, scoped.context, true));
+    sink.body.push(...constructorLines(name, constructors.callable, constructors.context, true));
   } else if (!constructors.forbidden) {
     sink.body.push(`  external ${name}();`);
   }

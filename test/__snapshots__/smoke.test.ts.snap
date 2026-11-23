@@ -2029,11 +2029,11 @@ class Polyline<T /* extends geojson.GeometryObject */, P> extends Path {
   external set options(covariant PolylineOptions value);
   external GeojsonFeature toGeoJSON([NumOrBool precision]);
   external List<dynamic> getLatLngs();
-  external Polyline setLatLngs(List<dynamic> latlngs);
+  external Polyline<T, P> setLatLngs(List<dynamic> latlngs);
   external bool isEmpty();
   external LatLng getCenter();
   external LatLngBounds getBounds();
-  external Polyline addLatLng(LatLngExpressionOrListLatLngExpression latlng, [List<LatLng> latlngs]);
+  external Polyline<T, P> addLatLng(LatLngExpressionOrListLatLngExpression latlng, [List<LatLng> latlngs]);
   external Point closestLayerPoint(Point p);
 }
 
@@ -2051,7 +2051,7 @@ external Polygon<P> polygon<P>(List<dynamic> latlngs, [PolylineOptions options])
 @JS("L.Rectangle")
 class Rectangle<P> extends Polygon<P> {
   external Rectangle(LatLngBoundsExpression latLngBounds, [PolylineOptions options]);
-  external Rectangle setBounds(LatLngBoundsExpression latLngBounds);
+  external Rectangle<P> setBounds(LatLngBoundsExpression latLngBounds);
 }
 
 @JS("L.rectangle")
@@ -2073,11 +2073,11 @@ class CircleMarker<P> extends Path {
   external GeojsonFeature get feature;
   external set feature(GeojsonFeature value);
   external GeojsonFeature toGeoJSON([NumOrBool precision]);
-  external CircleMarker setLatLng(LatLngExpression latLng);
+  external CircleMarker<P> setLatLng(LatLngExpression latLng);
   external LatLng getLatLng();
-  external CircleMarker setRadius(num radius);
+  external CircleMarker<P> setRadius(num radius);
   external num getRadius();
-  external CircleMarker setStyle(covariant PathOptions options);
+  external CircleMarker<P> setStyle(covariant PathOptions options);
 }
 
 @JS("L.circleMarker")
@@ -2091,9 +2091,9 @@ class Circle<P> extends CircleMarker<P> {
   external factory Circle.overload2(LatLngExpression latlng, num radius, [CircleOptions options]);
   external dynamic toGeoJSON([covariant NumOrBool precision]);
   external LatLngBounds getBounds();
-  external Circle setRadius(covariant num radius);
+  external Circle<P> setRadius(covariant num radius);
   external num getRadius();
-  external Circle setStyle(covariant PathOptions style);
+  external Circle<P> setStyle(covariant PathOptions style);
 }
 
 @JS("L.circle")
@@ -2157,25 +2157,25 @@ class LayerGroup<P> extends Layer {
   /// Returns a GeoJSON representation of the layer group (as a GeoJSON GeometryCollection, GeoJSONFeatureCollection or Multipoint).
   external GeojsonFeatureCollectionGeojsonGeometryObjectPOrOther toGeoJSON([NumOrBool precision]);
   /// Adds the given layer to the group.
-  external LayerGroup addLayer(Layer layer);
+  external LayerGroup<P> addLayer(Layer layer);
   /// Removes the layer with the given internal ID or the given layer from the group.
-  external LayerGroup removeLayer(NumOrLayer layer);
+  external LayerGroup<P> removeLayer(NumOrLayer layer);
   /// Returns true if the given layer is currently added to the group.
   external bool hasLayer(Layer layer);
   /// Removes all the layers from the group.
-  external LayerGroup clearLayers();
+  external LayerGroup<P> clearLayers();
   /// Calls methodName on every layer contained in this group, passing any additional parameters.
   /// Has no effect if the layers contained do not implement methodName.
-  external LayerGroup invoke(String methodName, [dynamic params1, dynamic params2, dynamic params3, dynamic params4, dynamic params5]);
+  external LayerGroup<P> invoke(String methodName, [dynamic params1, dynamic params2, dynamic params3, dynamic params4, dynamic params5]);
   /// Iterates over the layers of the group,
   /// optionally specifying context of the iterator function.
-  external LayerGroup eachLayer(void Function(Layer) fn, [dynamic context]);
+  external LayerGroup<P> eachLayer(void Function(Layer) fn, [dynamic context]);
   /// Returns the layer with the given internal ID.
   external Layer? getLayer(num id);
   /// Returns an array of all the layers added to the group.
   external List<Layer> getLayers();
   /// Calls setZIndex on every layer contained in this group, passing the z-index.
-  external LayerGroup setZIndex(num zIndex);
+  external LayerGroup<P> setZIndex(num zIndex);
   /// Returns the internal ID for a layer
   external num getLayerId(Layer layer);
 }
@@ -2190,15 +2190,15 @@ external LayerGroup<P> layerGroup<P>([List<Layer> layers, LayerOptions options])
 class FeatureGroup<P> extends LayerGroup<P> {
   external FeatureGroup([List<Layer> layers, LayerOptions options]);
   /// Adds the given layer to the group.
-  external FeatureGroup addLayer(covariant Layer layer);
+  external FeatureGroup<P> addLayer(covariant Layer layer);
   /// Removes the layer with the given internal ID or the given layer from the group.
-  external FeatureGroup removeLayer(covariant NumOrLayer layer);
+  external FeatureGroup<P> removeLayer(covariant NumOrLayer layer);
   /// Sets the given path options to each layer of the group that has a setStyle method.
-  external FeatureGroup setStyle(PathOptions style);
+  external FeatureGroup<P> setStyle(PathOptions style);
   /// Brings the layer group to the top of all other layers
-  external FeatureGroup bringToFront();
+  external FeatureGroup<P> bringToFront();
   /// Brings the layer group to the top [sic] of all other layers
-  external FeatureGroup bringToBack();
+  external FeatureGroup<P> bringToBack();
   /// Returns the LatLngBounds of the Feature Group (created from
   /// bounds and coordinates of its children).
   external LatLngBounds getBounds();
@@ -2293,13 +2293,13 @@ class GeoJSON<P, G /* extends geojson.GeometryObject */> extends FeatureGroup<P>
   /// Normalize GeoJSON geometries/features into GeoJSON features.
   external static GeojsonFeature asFeature<P, G /* extends geojson.GeometryObject */>(GeojsonFeatureGPOrG geojson);
   /// Adds a GeoJSON object to the layer.
-  external GeoJSON addData(GeojsonGeoJsonObject data);
+  external GeoJSON<P, G> addData(GeojsonGeoJsonObject data);
   /// Resets the given vector layer's style to the original GeoJSON style,
   /// useful for resetting style after hover events.
-  external GeoJSON resetStyle([Layer layer]);
+  external GeoJSON<P, G> resetStyle([Layer layer]);
   /// Same as FeatureGroup's setStyle method, but style-functions are also
   /// allowed here to set the style according to the feature.
-  external GeoJSON setStyle(covariant PathOptionsOrStyleFunctionP style);
+  external GeoJSON<P, G> setStyle(covariant PathOptionsOrStyleFunctionP style);
 }
 
 /// Creates a GeoJSON layer.
@@ -2409,19 +2409,19 @@ abstract class ControlOptions {
 }
 
 @JS("L.Anon_Control_method_0_extend_return_intersection_0")
-abstract class Anon_Control_method_0_extend_return_intersection_0 {}
+abstract class Anon_Control_method_0_extend_return_intersection_0<T /* extends object */> {}
 
 @JS("L.Control")
 class Control<Options extends ControlOptions> extends Class {
   external Control([Options options]);
   external Options get options;
   external set options(Options value);
-  external static Anon_Control_method_0_extend_return_intersection_0 /* Anon_Control_method_0_extend_return_intersection_0&TypeOfControlOptions */ extend<T /* extends object */, Options extends ControlOptions>(T props);
+  external static Anon_Control_method_0_extend_return_intersection_0<T> /* Anon_Control_method_0_extend_return_intersection_0<T>&TypeOfControlOptions */ extend<T /* extends object */, Options extends ControlOptions>(T props);
   external ControlPosition getPosition();
-  external Control setPosition(ControlPosition position);
+  external Control<Options> setPosition(ControlPosition position);
   external HtmlElement? getContainer();
-  external Control addTo(JS$Map map);
-  external Control remove();
+  external Control<Options> addTo(JS$Map map);
+  external Control<Options> remove();
   external HtmlElement onAdd(JS$Map map);
   external void onRemove(JS$Map map);
 }
@@ -3268,11 +3268,11 @@ class Marker<P> extends Layer {
   external set feature(GeojsonFeature value);
   external GeojsonFeature toGeoJSON([NumOrBool precision]);
   external LatLng getLatLng();
-  external Marker setLatLng(LatLngExpression latlng);
-  external Marker setZIndexOffset(num offset);
+  external Marker<P> setLatLng(LatLngExpression latlng);
+  external Marker<P> setZIndexOffset(num offset);
   external IconOrDivIcon getIcon();
-  external Marker setIcon(IconOrDivIcon icon);
-  external Marker setOpacity(num opacity);
+  external Marker<P> setIcon(IconOrDivIcon icon);
+  external Marker<P> setOpacity(num opacity);
   external HtmlElement? getElement();
 }
 extension MarkerExtension<P> on Marker<P> {

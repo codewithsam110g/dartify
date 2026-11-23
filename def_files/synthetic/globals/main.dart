@@ -48,6 +48,9 @@ void main() {
   print(fruit.numbers().first + 1);
   print(fruit.boxes().last.value);
   print(fruit.box().value);
+  // `this` in the augmentation is a `List<T>` of the receiver's own element type.
+  print(fruit.self().length);
+  print(fruit.self().first.length);
   fruit.labels = fruit.words();
   fruit.maybeLabels = null;
   print(<num>[1, 2, 3].second());

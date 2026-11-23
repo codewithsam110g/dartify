@@ -48,3 +48,4 @@ Useful corpora in `def_files/` (1,654 `.d.ts` files, not shipped to npm):
 | `synthetic/s3-complete.d.ts` | executable declaration-IR fidelity contract |
 | `synthetic/s5_emitter/*.d.ts` | multi-file S5 Dart/CLI golden |
 | `synthetic/runtime/` | dart2js runtime probe used by `pnpm test:dart` (`probe.d.ts`, `probe.js`, `main.dart`, `main.expected`) |
+| `synthetic/generics/` | generic type environments (defaults, inherited constructors, nullable aliases, hoisted object types, `this`): the findings' triggers and their variants, with Dart consumer files that must analyze clean (`consumers/`) or fail (`negative/`), run by `pnpm test:dart` |

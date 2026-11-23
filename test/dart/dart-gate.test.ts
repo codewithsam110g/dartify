@@ -67,6 +67,12 @@ export const FIXTURE_SETS: Record<string, string[]> = {
   // Classes TypeScript cannot construct, and a subclass in another library (CA-16); see
   // def_files/synthetic/construction/README.md.
   construction: ["base", "sub"].map((name) => `def_files/synthetic/construction/${name}.d.ts`),
+  // Generic type environments (DAR-009, DAR-010, DAR-011, DAR-021, CA-26): the findings' triggers and
+  // the variants of the site classes, with consumer files; see def_files/synthetic/generics/README.md.
+  generics: ["triggers", "defaults", "inherit", "nullable", "literals", "thisgeneric", "names"].map(
+    (name) => `def_files/synthetic/generics/${name}.d.ts`,
+  ),
+  generics_augment: ["def_files/synthetic/generics/augment/augment.d.ts"],
 };
 
 /** `--js-root` per set: three's typings are ES modules; its browser global is THREE. */
@@ -74,6 +80,8 @@ const JS_ROOTS: Record<string, string> = { three: "THREE", exports: "Root", ambi
 
 /** Hand-written Dart that imports generated libraries; analyzed with them. */
 const CONSUMERS = "def_files/synthetic/exports/consumers";
+/** Calls TypeScript accepts, written in Dart; analyzed with the `generics` sets and expected clean. */
+const GENERIC_CONSUMERS = "def_files/synthetic/generics/consumers";
 
 type Census = Record<string, Record<string, number>>;
 
@@ -108,6 +116,10 @@ describe.skipIf(!ENABLED)("Dart acceptance gate", () => {
     for (const file of fg.sync(`${CONSUMERS}/*.dart`)) {
       copyFileSync(resolve(file), join(root, "lib", "consumers", file.split("/").pop()!));
     }
+    mkdirSync(join(root, "lib", "generic_consumers"), { recursive: true });
+    for (const file of fg.sync(`${GENERIC_CONSUMERS}/*.dart`)) {
+      copyFileSync(resolve(file), join(root, "lib", "generic_consumers", file.split("/").pop()!));
+    }
     // Every js_facade_gen reference case must also analyze (S6.1).
     mkdirSync(join(root, "lib", "conformance"), { recursive: true });
     for (const result of await runAllCases()) {
@@ -131,7 +143,7 @@ describe.skipIf(!ENABLED)("Dart acceptance gate", () => {
       output = `${failure.stdout ?? ""}\n${failure.stderr ?? ""}`;
     }
     const census: Census = Object.fromEntries(
-      [...Object.keys(FIXTURE_SETS), "conformance", "consumers"].map((set) => [set, {}]),
+      [...Object.keys(FIXTURE_SETS), "conformance", "consumers", "generic_consumers"].map((set) => [set, {}]),
     );
     for (const line of output.split("\n")) {
       const fields = line.split("|");
@@ -205,6 +217,53 @@ describe.skipIf(!ENABLED)("Dart acceptance gate", () => {
       ],
       "private_constructor.dart": ["ERROR INSTANTIATE_ABSTRACT_CLASS"],
       "protected_constructor.dart": ["ERROR INSTANTIATE_ABSTRACT_CLASS", "ERROR EXTRA_POSITIONAL_ARGUMENTS"],
+    });
+  }, 600_000);
+
+  test("generic bindings reject what TypeScript rejects", () => {
+    // The calls TypeScript refuses for the generic findings' triggers and their variants (DAR-009,
+    // DAR-010, DAR-011, DAR-021, CA-26) must fail analysis too; each file marks the lines in its
+    // comments. The calls TypeScript accepts are `generic_consumers` in the census above, so a
+    // broken import cannot pass for a failure.
+    mkdirSync(join(root, "negative_generics"), { recursive: true });
+    for (const file of fg.sync("def_files/synthetic/generics/negative/*.dart")) {
+      copyFileSync(resolve(file), join(root, "negative_generics", file.split("/").pop()!));
+    }
+    let output = "";
+    try {
+      output = run("dart", ["analyze", "--format=machine", "negative_generics"], root);
+    } catch (error) {
+      const failure = error as { stdout?: string; stderr?: string };
+      output = `${failure.stdout ?? ""}\n${failure.stderr ?? ""}`;
+    }
+    const codes: Record<string, string[]> = {};
+    for (const line of output.split("\n")) {
+      const fields = line.split("|");
+      if (fields.length < 8) continue;
+      const [severity, , code, file, lineNumber] = fields;
+      if (severity === "INFO") continue;
+      (codes[file.split(sep).pop()!] ??= []).push(`${lineNumber} ${severity} ${code}`);
+    }
+    const argument = "ERROR ARGUMENT_TYPE_NOT_ASSIGNABLE";
+    expect(codes).toEqual({
+      "trigger_default_pair.dart": [`6 ${argument}`],
+      "trigger_hoisted_literal.dart": [`6 ${argument}`],
+      "trigger_inherited_constructor.dart": [`6 ${argument}`],
+      "trigger_nullable_alias.dart": [`6 ${argument}`],
+      "trigger_this.dart": ["6 ERROR INVALID_ASSIGNMENT"],
+      "variants.dart": [
+        `12 ${argument}`,
+        `17 ${argument}`,
+        "19 ERROR LIST_ELEMENT_TYPE_NOT_ASSIGNABLE",
+        `20 ${argument}`,
+        `22 ${argument}`,
+        "24 ERROR RETURN_OF_INVALID_TYPE_FROM_CLOSURE",
+        "26 ERROR INVALID_ASSIGNMENT",
+        `28 ${argument}`,
+        `29 ${argument}`,
+        `31 ${argument}`,
+        `32 ${argument}`,
+      ],
     });
   }, 600_000);
 

@@ -58,6 +58,7 @@ define(Array.prototype, "words", { value() { return this.map((item) => `${item}`
 define(Array.prototype, "numbers", { value() { return this.map((item) => `${item}`.length); } });
 define(Array.prototype, "boxes", { value() { return this.map((item) => ({ value: item })); } });
 define(Array.prototype, "box", { value() { return { value: this[0] }; } });
+define(Array.prototype, "self", { value() { return this; } });
 define(Array.prototype, "second", { value() { return this[1]; } });
 define(String.prototype, "shout", { value() { return `${this}`.toUpperCase() + "!"; } });
 define(String.prototype, "vowels", { get() { return `${this}`.match(/[aeiou]/g) ?? []; } });

@@ -153,11 +153,7 @@ export function handleTypeLiterals(
     });
 
   const [filePath, scopePath] = context.scopeFQN.split("::");
-  const safeScopeName = (scopePath || "Global")
-    .replace(/["']/g, "")
-    .replace(/\|/g, "_")
-    .replace(/[^a-zA-Z0-9_]/g, "");
-  const anonymousName = `Anon_${safeScopeName}`;
+  const anonymousName = `Anon_${anonymousStem(scopePath || "Global")}`;
   const anonymousFQN = `${filePath}::${anonymousName}`;
 
   const anonymousInterface: IRInterface = {
@@ -239,4 +235,62 @@ export function handleTypeLiterals(
       lookup: { kind: "checker", candidates: [anonymousFQN] },
     },
   };
+}
+
+/**
+ * Scope segments the parsers write, each a fixed tag word followed by a fixed
+ * number of parts: an index, and for some a source name. With every source
+ * name made of letters and digits only, the readable `_`-joined stem parses
+ * back to exactly one scope path.
+ */
+const NAMED_SEGMENT = /^(?:method|getter|setter|param|freeTypeParam|typeParam|property)_\d+_(.*)$/;
+const INDEXED_SEGMENT =
+  /^(?:indexSig|union|tuple|intersection|arg|generic_arg|call|constructor|heritage|implements|overload)_\d+$/;
+const PLAIN_SEGMENT =
+  /^(?:key|value|return|extends|constraint|default|array_element|rest_inner|parenthesized_inner|operator_inner)$/;
+const PLAIN_NAME = /^[A-Za-z0-9]+$/;
+
+/**
+ * The name a hoisted object literal takes, from the scope it was written in.
+ *
+ * The readable stem joins the scope's segments with `_` and drops what a Dart
+ * identifier cannot spell, which is not one-to-one: `A` and `A$` both read
+ * `A`, and a source name holding `_` can read like a segment boundary. Two
+ * literals with one stem would share one FQN, and the second would silently
+ * become the first (CA-25). So a stem keeps its readable form only when it
+ * parses back to a single scope path, and otherwise carries a hash of the
+ * exact scope after a `$`, which no readable stem contains.
+ */
+export function anonymousStem(scopePath: string): string {
+  const segments = scopePath.split("|");
+  const readable = segments.join("_").replace(/[^a-zA-Z0-9_]/g, "");
+  return isLossless(segments) ? readable : `${readable}$${fnv1a(scopePath)}`;
+}
+
+function isLossless(segments: readonly string[]): boolean {
+  let tagsStarted = false;
+  for (const segment of segments) {
+    const named = NAMED_SEGMENT.exec(segment);
+    if (named) {
+      if (!PLAIN_NAME.test(named[1])) return false;
+      tagsStarted = true;
+    } else if (INDEXED_SEGMENT.test(segment) || PLAIN_SEGMENT.test(segment)) {
+      tagsStarted = true;
+    } else if (tagsStarted || !PLAIN_NAME.test(segment)) {
+      // A declaration path segment (module scope, declaration name) after a
+      // tag, or one that is not letters and digits.
+      return false;
+    }
+  }
+  return true;
+}
+
+/** FNV-1a over UTF-16 code units, as eight hex digits. */
+function fnv1a(text: string): string {
+  let hash = 0x811c9dc5;
+  for (let index = 0; index < text.length; index++) {
+    hash ^= text.charCodeAt(index);
+    hash = Math.imul(hash, 0x01000193);
+  }
+  return (hash >>> 0).toString(16).padStart(8, "0");
 }

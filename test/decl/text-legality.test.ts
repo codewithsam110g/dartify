@@ -428,7 +428,8 @@ describe("HG5-4: property names are the runtime keys (DAR-013)", () => {
       ["JS$q_t", 'q"t'],
       ["JS$x41", "A"],
       ["JS$nl_nx", "nl\nx"],
-      ["JS$ab", "ab"],
+      // `"ab"` binds the key `a\u0062` already binds: one property, the first
+      // declaration kept (PLN-008).
       ["JS$a_b", "a-b"],
       ["k", "k"],
     ]);
@@ -439,7 +440,8 @@ describe("HG5-4: property names are the runtime keys (DAR-013)", () => {
       `export interface N { 0x10: number; 1e3: number; 1.50: number; 0b11: number; 0o17: number; 1_000: number; .5: number; 5.: number; 1e21: number }\nexport declare const n: N;`,
     );
     // A key with a dot cannot be an `@JS` name (HD-26): those read through `js_util`, with the same key.
-    expect(keysOf(text)).toEqual(["16", "1000", "1.5", "3", "15", "1000", "0.5", "5", "1e+21", "n"]);
+    // `1_000` is the key `1e3` already binds: one property (PLN-008).
+    expect(keysOf(text)).toEqual(["16", "1000", "1.5", "3", "15", "0.5", "5", "1e+21", "n"]);
   });
 
   test("class members: methods, accessors and statics", async () => {

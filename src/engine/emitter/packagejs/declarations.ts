@@ -1,3 +1,4 @@
+import { legalDartName } from "@engine/semantic/keywords";
 import { SymbolFacet } from "@/symbol";
 import { IRClass } from "@ir/class";
 import { IRDeclKind } from "@ir/declaration";
@@ -211,14 +212,53 @@ function docs(node: { jsDoc?: string }, indent = ""): string[] {
 
 function parameterName(parameter: IRParameter): string {
   if (parameter.bindingPattern) {
-    // `{p = null, d = false}` → `p_d` (js_facade_gen §12.1).
+    // `{p = null, d = false}` → `p_d` (js_facade_gen §12.1). The joined text is
+    // a new identifier, so it is checked like any source name: `{switch: s}`
+    // must not bind a parameter called `switch` (DAR-005).
     const names = [
       ...parameter.bindingPattern.text.matchAll(/(?:^|[{,[])\s*(?:\.\.\.)?([A-Za-z_$][\w$]*)/g),
     ].map((match) => match[1]);
     const joined = names.join("_").replace(/^_+/, "");
-    if (joined && /^[A-Za-z$][\w$]*$/.test(joined)) return joined;
+    if (joined && /^[A-Za-z$][\w$]*$/.test(joined)) return legalDartName(joined, "parameter");
   }
   return dartName(parameter);
+}
+
+/**
+ * The Dart names a signature's parameters are written with, one list per
+ * parameter: one name, or `REST_ARITY` for a polyfilled rest parameter.
+ *
+ * Names are allocated here, after expansion, because expansion makes new
+ * ones: a destructured `{p, d}` becomes `p_d` and a rest `args` becomes
+ * `args1`…`args5`, and either can meet a parameter the source wrote with that
+ * name (DAR-005). A name already taken gains a trailing `_`; a rest parameter
+ * takes the first base whose every expansion is free.
+ */
+export function signatureParameterNames(parameters: readonly IRParameter[]): string[][] {
+  const used = new Set<string>();
+  const result: string[][] = parameters.map(() => []);
+  // Written names first, so a source name keeps its spelling when an expansion
+  // would collide with it; then joined destructuring names, then rest copies.
+  for (const expanded of [false, true]) {
+    parameters.forEach((parameter, index) => {
+      if (parameter.isRest || (parameter.bindingPattern !== undefined) !== expanded) return;
+      let name = parameterName(parameter);
+      while (used.has(name)) name = `${name}_`;
+      used.add(name);
+      result[index] = [name];
+    });
+  }
+  parameters.forEach((parameter, index) => {
+    if (!parameter.isRest) return;
+    let base = parameterName(parameter);
+    const expand = (stem: string) =>
+      Array.from({ length: REST_ARITY }, (_, i) => `${stem}${i + 1}`);
+    while (expand(base).some((name) => used.has(name))) base = `${base}_`;
+    const names = expand(base);
+    names.forEach((name) => used.add(name));
+    result[index] = names;
+  });
+  return result;
 }
 
 /** Positional parameters, with rest parameters polyfilled (`E-31`). */
@@ -229,18 +269,16 @@ export function formatParameters(
 ): string {
   const required: string[] = [];
   const optional: string[] = [];
-  for (const parameter of parameters) {
+  const names = signatureParameterNames(parameters);
+  parameters.forEach((parameter, position) => {
     if (parameter.isRest) {
       const element = restElement(parameter, context);
-      const name = parameterName(parameter);
-      for (let index = 1; index <= REST_ARITY; index++) {
-        optional.push(`${modifier}${element} ${name}${index}`);
-      }
-      continue;
+      for (const name of names[position]) optional.push(`${modifier}${element} ${name}`);
+      return;
     }
-    const text = `${modifier}${emitType(parameter.type, context)} ${parameterName(parameter)}`;
+    const text = `${modifier}${emitType(parameter.type, context)} ${names[position][0]}`;
     (parameter.isOptional || optional.length > 0 ? optional : required).push(text);
-  }
+  });
   const parts: string[] = [];
   if (required.length > 0) parts.push(required.join(", "));
   if (optional.length > 0) parts.push(`[${optional.join(", ")}]`);
@@ -450,6 +488,10 @@ function overrideParameters(
     return formatParameters(method.parameters, context, modifier);
   }
   const parent = inherited.member as IRMethod;
+  // What the nearest ancestor is emitted with, not what it declares: its own
+  // emission was padded with its ancestors' extra parameters, and this one
+  // must accept every one of them too (DAR-006).
+  const parentEffective = effectiveParameters(options.inherited.get(jsName(method)) ?? []);
   const parentRequired = parent.parameters.filter((p) => !p.isOptional && !p.isRest).length;
   const entries: { parameter: IRParameter; context: EmitContext }[] = [];
   method.parameters.forEach((parameter, index) => {
@@ -487,14 +529,32 @@ function overrideParameters(
   });
   const ownHasRest = method.parameters.some((parameter) => parameter.isRest);
   if (!ownHasRest) {
-    for (const extra of parent.parameters.slice(method.parameters.length)) {
+    for (const extra of parentEffective.slice(method.parameters.length)) {
       entries.push({
-        parameter: { ...extra, isOptional: !extra.isRest },
-        context: overriddenContext(inherited, method.typeParams, context),
+        parameter: { ...extra.parameter, isOptional: !extra.parameter.isRest },
+        context: overriddenContext(extra.from, method.typeParams, context),
       });
     }
   }
   return formatMixedParameters(entries, modifier);
+}
+
+/**
+ * The parameters an inherited method is emitted with, from the overridden
+ * declarations nearest first: each one's own, then the extras the one above
+ * it accepts, unless it ends in a rest parameter, which takes them all.
+ */
+function effectiveParameters(
+  ancestors: readonly InheritedMember[],
+): { parameter: IRParameter; from: InheritedMember }[] {
+  let effective: { parameter: IRParameter; from: InheritedMember }[] = [];
+  const methods = ancestors.filter((ancestor) => ancestor.kind === "method");
+  for (const ancestor of [...methods].reverse()) {
+    const own = (ancestor.member as IRMethod).parameters.map((parameter) => ({ parameter, from: ancestor }));
+    const hasRest = own.some((entry) => entry.parameter.isRest);
+    effective = hasRest ? own : [...own, ...effective.slice(own.length)];
+  }
+  return effective;
 }
 
 /** `formatParameters` for parameters drawn from different type contexts. */
@@ -504,21 +564,16 @@ function formatMixedParameters(
 ): string {
   const required: string[] = [];
   const optional: string[] = [];
-  const names = new Set<string>();
-  for (const { parameter, context } of entries) {
-    let name = parameterName(parameter);
-    while (names.has(name)) name = `${name}_`;
-    names.add(name);
+  const names = signatureParameterNames(entries.map((entry) => entry.parameter));
+  entries.forEach(({ parameter, context }, position) => {
     if (parameter.isRest) {
       const element = restElement(parameter, context);
-      for (let index = 1; index <= REST_ARITY; index++) {
-        optional.push(`${modifier}${element} ${name}${index}`);
-      }
-      continue;
+      for (const name of names[position]) optional.push(`${modifier}${element} ${name}`);
+      return;
     }
-    const text = `${modifier}${emitType(parameter.type, context)} ${name}`;
+    const text = `${modifier}${emitType(parameter.type, context)} ${names[position][0]}`;
     (parameter.isOptional || optional.length > 0 ? optional : required).push(text);
-  }
+  });
   const parts: string[] = [];
   if (required.length > 0) parts.push(required.join(", "));
   if (optional.length > 0) parts.push(`[${optional.join(", ")}]`);
@@ -599,6 +654,69 @@ function emitProperty(
   }
 }
 
+/**
+ * A Dart override must declare as many type parameters as the method it
+ * overrides, and TypeScript does not require that (`id(x: string): string`
+ * over `id<T>(x: T): T`). The override then takes the nearest overridden
+ * method's type parameters, renamed apart from its own: its own types relate
+ * to them through `overrideValueType` and `overrideParameters`, which widen
+ * to the overridden types where no subtype is provable, and a type parameter
+ * of its own that Dart cannot declare reads as its bound (PLN-005).
+ */
+function genericOverride(method: IRMethod, options: MemberOptions): IRMethod {
+  if (method.isStatic) return method;
+  const nearest = (options.inherited.get(jsName(method)) ?? []).find((ancestor) => ancestor.kind === "method");
+  if (!nearest) return method;
+  const parent = (nearest.member as IRMethod).typeParams;
+  if (parent.length === method.typeParams.length) return method;
+  // Own type parameters beyond the parent's count are replaced by their bound
+  // (or `Object?`) everywhere in the signature.
+  const kept = method.typeParams.slice(0, parent.length);
+  const dropped = new Map<string, IRType>();
+  for (const parameter of method.typeParams.slice(parent.length)) {
+    dropped.set(parameter.name, parameter.constraint ?? OBJECT_NULLABLE);
+  }
+  const replace = (type: IRType): IRType => substituteTypeParameters(type, dropped);
+  const own = new Set(kept.map((parameter) => parameter.name));
+  const adopted: IRTypeParam[] = parent.map((parameter, index) => {
+    const mine = kept[index];
+    if (mine) return mine;
+    let name = parameter.dartName ?? parameter.name;
+    while (own.has(name) || options.context.scope.has(name)) name = `${name}$`;
+    own.add(name);
+    return { ...parameter, name, dartName: name };
+  });
+  return {
+    ...method,
+    typeParams: adopted,
+    returnType: replace(method.returnType),
+    parameters: method.parameters.map((parameter) => ({ ...parameter, type: replace(parameter.type) })),
+  };
+}
+
+const OBJECT_NULLABLE: IRType = { kind: TypeKind.Object, name: "Object", isNullable: true } as IRType;
+
+function substituteTypeParameters(type: IRType, map: ReadonlyMap<string, IRType>): IRType {
+  if (map.size === 0) return type;
+  const clone = structuredClone(type);
+  const visit = (node: IRType): IRType => {
+    if (node.kind === TypeKind.TypeReference && !node.reference && !node.host && map.has(node.name)) {
+      return { ...structuredClone(map.get(node.name)!), isNullable: node.isNullable || map.get(node.name)!.isNullable };
+    }
+    for (const [key, value] of Object.entries(node)) {
+      if (Array.isArray(value)) {
+        (node as unknown as Record<string, unknown>)[key] = value.map((item) =>
+          item && typeof item === "object" && "kind" in item ? visit(item as IRType) : item,
+        );
+      } else if (value && typeof value === "object" && "kind" in value) {
+        (node as unknown as Record<string, unknown>)[key] = visit(value as IRType);
+      }
+    }
+    return node;
+  };
+  return visit(clone);
+}
+
 function emitMethod(method: IRMethod, sink: MemberSink, options: MemberOptions): void {
   if (isComputed(method)) {
     sink.body.push(...computedComment(method));
@@ -608,6 +726,17 @@ function emitMethod(method: IRMethod, sink: MemberSink, options: MemberOptions):
     const { site, name, target } = jsUtilBinding(method, sink, options);
     target.push(...jsUtilMethod(site, name, method, jsName(method)));
     return;
+  }
+  const generic = genericOverride(method, options);
+  if (generic !== method) {
+    sink.body.push(
+      ...commentLines(
+        "//",
+        `${jsName(method)}: declared with ${method.typeParams.length} type parameters over a method with ${generic.typeParams.length}; a Dart override takes the overridden method's`,
+        "  ",
+      ),
+    );
+    method = generic;
   }
   const context = withTypeParams(options.context, method.typeParams);
   const returnType = overrideValueType(
@@ -1375,6 +1504,15 @@ export function emitClass(
         `  // Its superclass ${target.facet.ir.name} has only factory constructors, so a generative one is declared here.`,
         `  external ${name}();`,
       );
+    } else if (target && !hasZeroArgumentConstructor(target, inner)) {
+      // The implicit constructor would call the superclass's with no
+      // arguments, which it does not take (`no_default_super_constructor`):
+      // a private external one replaces it, never called (PLN-010).
+      sink.body.push(
+        `  // Never called: ${target.facet.ir.name} has no constructor without arguments for an implicit one to call.`,
+        "  // ignore: unused_element",
+        `  external ${name}.${freshName("_", scoped.context.shadowed ?? new Set())}();`,
+      );
     }
   }
   const options: MemberOptions = {
@@ -1505,6 +1643,31 @@ export function emitClass(
       ...(true ? nativeConflict(path, name) : []),
     ],
   };
+}
+
+/**
+ * Whether a Dart subclass's implicit constructor can call this class's with
+ * no arguments: its generative constructor takes none, or it has the implicit
+ * one itself. A class TypeScript forbids constructing keeps the implicit one
+ * unless that would fail in turn (PLN-010).
+ */
+function hasZeroArgumentConstructor(
+  target: { facet: SymbolFacet; fqn: string },
+  context: EmitContext,
+  seen = new Set<string>(),
+): boolean {
+  if (target.facet.ir.kind !== IRDeclKind.Class || seen.has(target.fqn)) return true;
+  seen.add(target.fqn);
+  const declaration = target.facet.ir as IRClass;
+  const plan = constructorPlan(declaration, context, target.fqn);
+  if (!plan.forbidden) {
+    const first = plan.callable[0];
+    return !first || first.parameters.every((parameter) => parameter.isOptional || parameter.isRest);
+  }
+  if (!declaration.extends) return true;
+  const parent = heritageTarget(declaration.extends, context);
+  if (!parent || isFactoryOnly(parent, context)) return true;
+  return hasZeroArgumentConstructor(parent, context, seen);
 }
 
 /**
@@ -1974,22 +2137,24 @@ function jsUtilParameters(
   const requiredParameters: string[] = [];
   const optionalParameters: string[] = [];
   const names: string[] = [];
-  for (const parameter of parameters) {
+  const allocated = signatureParameterNames(parameters);
+  parameters.forEach((parameter, position) => {
     if (parameter.isRest) {
       const element = restOf(parameter);
-      for (let index = 1; index <= REST_ARITY; index++) {
-        names.push(`${parameterName(parameter)}${index}`);
-        optionalParameters.push(`${nullableType(element, scope)} ${names[names.length - 1]}`);
+      for (const name of allocated[position]) {
+        names.push(name);
+        optionalParameters.push(`${nullableType(element, scope)} ${name}`);
       }
-      continue;
+      return;
     }
-    names.push(parameterName(parameter));
+    const name = allocated[position][0];
+    names.push(name);
     if (parameter.isOptional || optionalParameters.length > 0) {
-      optionalParameters.push(`${nullableType(parameter.type, scope)} ${parameterName(parameter)}`);
+      optionalParameters.push(`${nullableType(parameter.type, scope)} ${name}`);
     } else {
-      requiredParameters.push(`${emitType(parameter.type, scope)} ${parameterName(parameter)}`);
+      requiredParameters.push(`${emitType(parameter.type, scope)} ${name}`);
     }
-  }
+  });
   const text = [
     ...(requiredParameters.length > 0 ? [requiredParameters.join(", ")] : []),
     ...(optionalParameters.length > 0 ? [`[${optionalParameters.join(", ")}]`] : []),

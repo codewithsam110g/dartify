@@ -81,6 +81,7 @@ export function runSemanticPassOnDraft(
   const aliases = registerAliasSymbols(draft);
   // A declaration exported only under an alias takes that public name (HD-18).
   assignSemanticNames(draft, report, aliasOnlyNames(exportRecords, draft));
+  aliases.rebind();
   refreshDependencies(draft);
   table.clear();
   for (const [fqn, group] of draft) table.set(fqn, group);

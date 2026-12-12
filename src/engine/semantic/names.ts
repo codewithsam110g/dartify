@@ -17,6 +17,7 @@ import {
   IRTypeParam,
 } from "@ir/signature";
 import { IRTypeAlias } from "@ir/typealias";
+import { TypeKind } from "@ir/type";
 import { forEachIRType } from "@ir/visit";
 import { Symbol, SymbolFacet } from "@/symbol";
 import { sourceFileOfFQN } from "@/symbol/fqn";
@@ -48,7 +49,7 @@ function renameOverloads(
   draft: ReadonlyMap<string, readonly Symbol[]>,
   report: SemanticReport,
 ): void {
-  for (const group of draft.values()) {
+  for (const [fqn, group] of draft) {
     const symbol = group[0];
     const functions = symbol.facets.filter(
       (facet) => facet.ir.kind === IRDeclKind.Function,
@@ -72,9 +73,12 @@ function renameOverloads(
         continue;
       }
       const declaration = facet.ir as IRClass | IRInterface;
+      collapseDuplicateKeys(fqn, declaration, report);
       const groups = new Map<string, IRMethod[]>();
       for (const method of declaration.methods) {
-        const key = `${method.isStatic ? "static" : "instance"}\u0000${method.name}`;
+        // By the key bound, not the spelling: `"f"()` and `f()` overload one
+        // property (PLN-008).
+        const key = `${method.isStatic ? "static" : "instance"}\u0000${memberKey(method)}`;
         const overloads = groups.get(key) ?? [];
         overloads.push(method);
         groups.set(key, overloads);
@@ -226,7 +230,16 @@ function generatedCompanionNames(
     return [`${declarationName}Extension`, `${declarationName}Augment`];
   }
   if (facet.ir.kind === IRDeclKind.Enum) {
-    return [`${declarationName}Enum`];
+    // A member the enum's class cannot hold, or one read through `js_util`
+    // (HD-27), is emitted top-level as `Enum_member`; which ones is the
+    // emitter's call, so every member's name is reserved (DAR-007's class).
+    const declaration = facet.ir as IREnum;
+    return [
+      `${declarationName}Enum`,
+      ...(declaration.isConst
+        ? []
+        : declaration.members.map((member) => `${declarationName}_${member.dartName ?? member.name}`)),
+    ];
   }
   if (facet.ir.kind === IRDeclKind.Class) {
     const declaration = facet.ir as IRClass;
@@ -239,11 +252,12 @@ function generatedCompanionNames(
       ...declaration.getAccessors,
       ...declaration.setAccessors,
     ]) {
-      if (
-        member.isStatic &&
-        !isComputedMemberName(member.name) &&
-        (member.dartName ?? member.name) !== (member.jsName ?? member.name)
-      ) {
+      // A static member is emitted top-level as `Owner_member` when it is
+      // renamed, when an inherited instance member takes its name in Dart, or
+      // when the owner's path is read through `js_util` (HD-27). The last two
+      // depend on the heritage chain and the route plan, which are the
+      // emitter's, so every static reserves its name (DAR-007).
+      if (member.isStatic && !isComputedMemberName(member.name)) {
         generated.push(
           `${declarationName}_${member.dartName ?? member.name}`,
         );
@@ -290,10 +304,17 @@ function assignMemberNames(
   report: SemanticReport,
 ): void {
   if (declaration.kind === IRDeclKind.Enum) {
+    const owner = declaration as IREnum;
+    // Members are static on the enum's class: its own name and every `Object`
+    // member name conflict (CA-04, CA-05).
     allocateMemberGroups(
       ownerFQN,
-      (declaration as IREnum).members.map((member) => [member]),
+      owner.members.map((member) => [member]),
       report,
+      (_nodes, name) =>
+        name === owner.name ||
+        name === legalDartName(owner.name, "type") ||
+        OBJECT_MEMBER_NAMES.has(name),
     );
     return;
   }
@@ -311,30 +332,82 @@ function assignMemberNames(
   ];
   const accessors = new Map<string, IRBindingName[]>();
   for (const accessor of [...owner.getAccessors, ...owner.setAccessors]) {
-    const key = `${accessor.isStatic ? "static" : "instance"}\u0000${accessor.name}`;
+    const key = `${accessor.isStatic ? "static" : "instance"}\u0000${memberKey(accessor)}`;
     const values = accessors.get(key) ?? [];
     values.push(accessor);
     accessors.set(key, values);
   }
   groups.push(...accessors.values());
-  allocateMemberGroups(ownerFQN, groups, report);
+  allocateMemberGroups(ownerFQN, groups, report, (nodes, name) =>
+    reservedMemberName(owner, nodes, name),
+  );
+}
+
+/**
+ * Names a member of a Dart class cannot take though they are legal
+ * identifiers (CA-04, CA-05):
+ *
+ * - the class's own name, which Dart reads as a constructor;
+ * - a member of `Object` (`toString`, `hashCode`, `runtimeType`,
+ *   `noSuchMethod`), unless the member is a valid override of it. Every Dart
+ *   class inherits these, so any other declaration under the name is an
+ *   invalid override, and a static one conflicts with the inherited member.
+ *
+ * Only `toString` can be a valid override: a non-static method returning a
+ * non-null `String` whose parameters are all optional. `hashCode` is an `int`
+ * getter, which a TypeScript `number` (`num`) cannot override.
+ */
+const OBJECT_MEMBER_NAMES: ReadonlySet<string> = new Set([
+  "hashCode",
+  "noSuchMethod",
+  "runtimeType",
+  "toString",
+]);
+
+function reservedMemberName(
+  owner: IRClass | IRInterface,
+  nodes: readonly IRBindingName[],
+  name: string,
+): boolean {
+  if (name === owner.name || name === legalDartName(owner.name, "type")) return true;
+  // An augmentation of a platform type is an extension on the SDK type, where
+  // the emitter reports an `Object` member instead of binding it (HD-23).
+  if (owner.hostAugmentation) return false;
+  // dart2js compiles a call of an instance member named `call` on an interop
+  // type as an invocation of the object itself (`call$1`), so a JavaScript
+  // method named `call` is bound under another name, through an extension
+  // (PLN-012). A call signature's `call` (§3.8) is not a member and keeps it.
+  if (name === "call") return nodes.some((node) => !(node as { isStatic?: boolean }).isStatic);
+  if (!OBJECT_MEMBER_NAMES.has(name)) return false;
+  return !(name === "toString" && nodes.length === 1 && isToStringOverride(owner, nodes[0]));
+}
+
+function isToStringOverride(owner: IRClass | IRInterface, node: IRBindingName): boolean {
+  const method = owner.methods.find((candidate) => candidate === node);
+  if (!method || method.isStatic || method.typeParams.length > 0) return false;
+  if (method.returnType.kind !== TypeKind.String || method.returnType.isNullable) return false;
+  return method.parameters.every((parameter) => parameter.isOptional || parameter.isRest);
 }
 
 function allocateMemberGroups(
   ownerFQN: string,
   groups: readonly IRBindingName[][],
   report: SemanticReport,
+  reserved: (nodes: readonly IRBindingName[], name: string) => boolean = () => false,
 ): void {
   const used = new Set<string>();
   for (const nodes of groups) {
     const sourceName = nodes[0].name;
     const preassigned = nodes[0].dartName;
-    const escaped = legalDartName(preassigned ?? sourceName, "member");
-    if (escaped !== (preassigned ?? sourceName)) report.keywordRenames++;
+    const preferred = preassigned ?? sourceName;
+    let escaped = legalDartName(preferred, "member");
+    if (reserved(nodes, escaped)) escaped = `JS$${escaped}`;
+    if (escaped !== preferred) report.keywordRenames++;
     const allocated = allocateName(escaped, [], used);
     for (const node of nodes) {
       node.dartName = allocated;
-      node.jsName ??= sourceName;
+      // Its own spelling: one group can hold two spellings of a key (PLN-008).
+      node.jsName ??= node.name;
     }
     used.add(allocated);
 
@@ -450,4 +523,50 @@ function assignNestedNames(
 
 function bySourceOrder(a: SymbolFacet, b: SymbolFacet): number {
   return a.origin.sourceOrder - b.origin.sourceOrder;
+}
+
+function semanticKeyOf(member: IRBindingName & { type?: unknown }): string {
+  return JSON.stringify(member.type ?? null);
+}
+
+/** The JavaScript key a member binds: its decoded `jsName`, else its spelling. */
+function memberKey(node: IRBindingName): string {
+  return node.jsName ?? node.name;
+}
+
+/**
+ * Members whose spellings differ but bind one JavaScript key (`a\u0062` and
+ * `"ab"`) are one property: TypeScript merges them, and two Dart members for
+ * one key bind it twice under two names (PLN-008). The first declaration
+ * stays; a later property or accessor of the same kind and staticness is
+ * dropped, with a diagnostic when its type differs.
+ */
+function collapseDuplicateKeys(
+  ownerFQN: string,
+  declaration: IRClass | IRInterface,
+  report: SemanticReport,
+): void {
+  const collapse = <T extends IRBindingName & { isStatic: boolean }>(members: T[]): T[] => {
+    const seen = new Map<string, T>();
+    return members.filter((member) => {
+      const key = `${member.isStatic ? "static" : "instance"}\u0000${memberKey(member)}`;
+      const first = seen.get(key);
+      if (!first) {
+        seen.set(key, member);
+        return true;
+      }
+      if (semanticKeyOf(first) !== semanticKeyOf(member)) {
+        report.diagnostics.push({
+          code: "DUPLICATE_MEMBER_KEY",
+          ownerFQN,
+          action: "dropped",
+          message: `'${member.name}' binds the same key as '${first.name}' (${JSON.stringify(memberKey(member))}); the first declaration is kept`,
+        });
+      }
+      return false;
+    });
+  };
+  declaration.properties = collapse(declaration.properties);
+  declaration.getAccessors = collapse(declaration.getAccessors);
+  declaration.setAccessors = collapse(declaration.setAccessors);
 }

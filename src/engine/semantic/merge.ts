@@ -565,22 +565,30 @@ function compatibleTypeParameters(
   return lists.every((list) => semanticKey(list) === first);
 }
 
-function mergeNamedMembers<T extends { name: string }>(
+function mergeNamedMembers<T extends { name: string; jsName?: string }>(
   members: readonly T[],
 ): T[] | undefined {
   const result: T[] = [];
   const byName = new Map<string, T>();
   for (const member of members) {
-    const previous = byName.get(member.name);
+    // By the key bound, not the spelling (PLN-008).
+    const key = member.jsName ?? member.name;
+    const previous = byName.get(key);
     if (!previous) {
       const clone = structuredClone(member);
-      byName.set(member.name, clone);
+      byName.set(key, clone);
       result.push(clone);
       continue;
     }
-    if (semanticKey(previous) !== semanticKey(member)) return undefined;
+    // Two spellings of one key merge when nothing but the spelling differs.
+    if (semanticKey(unspelled(previous)) !== semanticKey(unspelled(member))) return undefined;
   }
   return result;
+}
+
+function unspelled<T extends { name: string; jsName?: string }>(member: T): T {
+  const { name: _name, jsName: _jsName, ...rest } = member;
+  return rest as T;
 }
 
 function uniqueSemantic<T>(values: readonly T[]): T[] {

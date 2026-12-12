@@ -3,13 +3,14 @@ export type SemanticDiagnosticCode =
   | "DECLARATION_MERGE_CONFLICT"
   | "AMBIGUOUS_CONSTRUCTOR_COMPANION"
   | "UNSUPPORTED_DECLARATION_GROUP"
-  | "UNSUPPORTED_COMPUTED_MEMBER";
+  | "UNSUPPORTED_COMPUTED_MEMBER"
+  | "DUPLICATE_MEMBER_KEY";
 
 export interface SemanticDiagnostic {
   code: SemanticDiagnosticCode;
   ownerFQN: string;
   message: string;
-  action: "suppressed" | "preservedUnmerged" | "preservedUnsupported";
+  action: "suppressed" | "preservedUnmerged" | "preservedUnsupported" | "dropped";
 }
 
 export interface SemanticRedirect {

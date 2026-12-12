@@ -75,6 +75,12 @@ export const FIXTURE_SETS: Record<string, string[]> = {
     (name) => `def_files/synthetic/generics/${name}.d.ts`,
   ),
   generics_augment: ["def_files/synthetic/generics/augment/augment.d.ts"],
+  // Name allocation (HG-6): every collision class, two libraries both named `index`, and a runtime probe;
+  // see def_files/synthetic/names/README.md.
+  names: [
+    ...["members", "params", "heritage", "aliases", "anon"].map((name) => `def_files/synthetic/names/${name}.d.ts`),
+    ...["one", "two"].map((name) => `def_files/synthetic/names/libname/${name}/index.d.ts`),
+  ],
 };
 
 /** `--js-root` per set: three's typings are ES modules; its browser global is THREE. */
@@ -150,9 +156,13 @@ describe.skipIf(!ENABLED)("Dart acceptance gate", () => {
       USERPROFILE: textHome,
       PUB_CACHE: process.env.PUB_CACHE ?? join(process.env.LOCALAPPDATA ?? homedir(), process.platform === "win32" ? "Pub/Cache" : ".pub-cache"),
     });
-  const analyzeText = (target: string): string => {
+  const analyzeText = (target: string, home = textHome): string => {
     try {
-      return runText("dart", ["analyze", "--format=machine", target]);
+      return run("dart", ["analyze", "--format=machine", target], text, {
+        HOME: home,
+        USERPROFILE: home,
+        PUB_CACHE: process.env.PUB_CACHE ?? join(process.env.LOCALAPPDATA ?? homedir(), process.platform === "win32" ? "Pub/Cache" : ".pub-cache"),
+      });
     } catch (error) {
       const failure = error as { stdout?: string; stderr?: string };
       return `${failure.stdout ?? ""}\n${failure.stderr ?? ""}`;
@@ -308,7 +318,15 @@ describe.skipIf(!ENABLED)("Dart acceptance gate", () => {
     for (const file of fg.sync(`${TEXT}/negative/*.dart`)) {
       copyFileSync(resolve(file), join(text, "negative", file.split("/").pop()!));
     }
-    const output = analyzeText("negative");
+    // Its own analysis cache too: the Linux 3.13.7 analysis server crashes (a null check in the summary
+    // reader's directive URIs) re-reading the cache the census above left for `a#b.dart` (PLN-011).
+    const negativeHome = mkdtempSync(join(tmpdir(), "dartify-text-negative-home-"));
+    let output = "";
+    try {
+      output = analyzeText("negative", negativeHome);
+    } finally {
+      rmSync(negativeHome, { recursive: true, force: true });
+    }
     expect(output).not.toMatch(/unexpected error|Internal error/i);
     const codes: Record<string, string[]> = {};
     for (const line of output.split("\n")) {
@@ -390,6 +408,20 @@ describe.skipIf(!ENABLED)("Dart acceptance gate", () => {
     // Not UTC, so a JSDate converted to a local DateTime differs from the UTC one (HD-24).
     const stdout = run("node", ["run.cjs"], root, { TZ: "Asia/Kolkata" });
     expect(stdout).toBe(readFileSync(resolve("def_files/synthetic/runtime/main.expected"), "utf8"));
+  }, 600_000);
+
+  test("dart2js binds every name HG-6 allocates to the key JavaScript uses", () => {
+    // Object member names (CA-04), members named like their owner (CA-05), one property per key (PLN-008),
+    // a method named `call` (PLN-012), parameters after expansion (DAR-005), override arity through two
+    // levels (DAR-006), a non-generic override of a generic method (PLN-005), a hoisted static beside a
+    // free function of its Dart name (DAR-007), a renamed minted alias (DAR-008), two hoisted literals
+    // whose readable names collide (CA-25), and two libraries named `index`. Decoys sit at wrong keys.
+    mkdirSync(join(root, "web"), { recursive: true });
+    copyFileSync(resolve("def_files/synthetic/names/main.dart"), join(root, "web", "names_main.dart"));
+    copyFileSync(resolve("def_files/synthetic/names/probe.js"), join(root, "names_probe.js"));
+    run("dart", ["compile", "js", "-o", "names_out.js", "web/names_main.dart"], root);
+    writeFileSync(join(root, "names_run.cjs"), 'require("./names_probe.js");\nrequire("./names_out.js");\n');
+    expect(run("node", ["names_run.cjs"], root)).toBe(readFileSync(resolve("def_files/synthetic/names/main.expected"), "utf8"));
   }, 600_000);
 
   test("dart2js output shares one JSDate across libraries at runtime", () => {

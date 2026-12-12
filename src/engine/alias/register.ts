@@ -36,6 +36,13 @@ export interface AliasRegistration {
   total: number;
   /** Use sites that now resolve to a name instead of a bare `dynamic`. */
   useSites: number;
+  /**
+   * Re-reads every use site's name from its typedef once name allocation has
+   * run. A minted name is a preference: allocation may suffix it (`Foo_2`)
+   * when another declaration claims it, and a use site that kept the
+   * preference would name a type nothing declares (DAR-008).
+   */
+  rebind(): void;
 }
 
 function sourceFileOf(fqn: string): string {
@@ -88,6 +95,7 @@ export function registerAliasSymbols(
   const byFile = new Map<string, MintedAlias[]>();
   let total = 0;
   let useSites = 0;
+  const bindings: [IRType, IRTypeAlias][] = [];
 
   for (const [file, symbols] of symbolsByFile) {
     const declared = namesByFile.get(file) ?? new Set<string>();
@@ -125,6 +133,7 @@ export function registerAliasSymbols(
     byFile.set(file, minted);
     total += minted.length;
 
+    const declarations = new Map<MintedAlias, IRTypeAlias>();
     for (const alias of minted) {
       // A fresh node, not a copy of a use site: copying one would carry its
       // `aliasName` across and emit `typedef Foo = Foo;`.
@@ -146,6 +155,7 @@ export function registerAliasSymbols(
         },
       };
 
+      declarations.set(alias, declaration);
       const fqn = `${file}::${alias.name}`;
       const facet: SymbolFacet = {
         type: SymbolType.TYPE_ALIAS,
@@ -173,7 +183,17 @@ export function registerAliasSymbols(
       if (existing) table.set(fqn, [...existing, symbol]);
       else table.set(fqn, [symbol]);
     }
+    for (const [type, alias] of useSitesInFile) bindings.push([type, declarations.get(alias)!]);
   }
 
-  return { byFile, total, useSites };
+  return {
+    byFile,
+    total,
+    useSites,
+    rebind() {
+      for (const [type, declaration] of bindings) {
+        type.aliasName = declaration.dartName ?? declaration.name;
+      }
+    },
+  };
 }

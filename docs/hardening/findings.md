@@ -21,8 +21,8 @@ each row.
 | `CA-01` | TypeScript `Date` is bound as Dart `DateTime`, which silently produces wrong values under dart2js | high | Agree | R | HD-02, HD-24 | HG-4 | Fixed (HG-4) |
 | `CA-02` | Watch mode diverges from a cold build when a module file's `declare global` declarations change | medium | Agree | R | — | HG-7 | Open |
 | `CA-03` | Barrel re-exports are silently lost or renamed: import-then-export, `export * as ns`, and `export { A as B }` | medium | Agree | R | HD-18, HD-19 | HG-3 | Fixed (HG-3) |
-| `CA-04` | Members named like dart:core `Object` members produce analyzer errors (INVALID_OVERRIDE) | medium | Agree | R | — | HG-6 | Open |
-| `CA-05` | A member that shares its enclosing type's name produces analyzer errors | low | Agree | R | — | HG-6 | Open |
+| `CA-04` | Members named like dart:core `Object` members produce analyzer errors (INVALID_OVERRIDE) | medium | Agree | R | HD-28 (pending) | HG-6 | Fixed (HG-6) |
+| `CA-05` | A member that shares its enclosing type's name produces analyzer errors | low | Agree | R | HD-28 (pending) | HG-6 | Fixed (HG-6) |
 | `CA-06` | Ambient external modules bind `@JS("<module specifier>.<name>")`; non-identifier specifiers crash dart2js | medium | Agree | R | HD-05, HD-20 | HG-3 | Fixed (HG-3) |
 | `CA-07` | Cross-file global declaration merging is unsupported: partial duplicate classes and `dynamic` use sites | medium | Agree | R | HD-06, HD-22 | HG-3 | Fixed (HG-3) |
 | `CA-08` | Default CLI output omits link failures (missing/ambiguous type references) | low | Agree | R | — | HG-2 | Fixed (HG-2) |
@@ -42,7 +42,7 @@ each row.
 | `CA-22` | Finding registry integrity: `X-16` is assigned to two different findings; `Where` columns point to deleted files | low | Qualified | D | — | HG-8 | Open |
 | `CA-23` | Several registered fixes work but have no regression test. Mutation re-run: reverting P-18 or E-20 fails the normal suite (conformance `type_aliases`/2.5, Leaflet smoke); only E-44's diagnostic and the misnamed optional-parameter test are uncovered | low | Qualified | T | — | HG-8 | Open |
 | `CA-24` | No upgrade or rollback notes for existing 0.5.0 users | low | Agree | D | — | HG-8 | Open |
-| `CA-25` | Distinct inline object types can hoist to the same anonymous FQN and be merged into one wrong shape | medium | Agree | R | — | HG-6 | Open |
+| `CA-25` | Distinct inline object types can hoist to the same anonymous FQN and be merged into one wrong shape | medium | Agree | R | HD-28 (pending) | HG-6 | Fixed (HG-6) |
 | `CA-26` | `this` in a generic class is emitted as the raw type; the rationale in the code is stale | low | Agree | R | — | HG-4 | Fixed (HG-4) |
 | `CA-27` | Watch-latency claims are only partly reproduced (Leaflet edit and three.js core edit) | low | Agree | D | HD-09 | HG-8 | Open |
 | `CA-28` | The e2e oracle script is never executed by the suite | low | Agree | T | — | HG-8 | Open |
@@ -55,10 +55,10 @@ each row.
 | `DAR-002` | Explicit input failures are silently dropped when another file is readable | medium | Agree | R | HD-04 | HG-2 | Fixed (HG-2) |
 | `DAR-003` | Export identity is ignored when choosing JavaScript dispatch paths | high | Agree | R | HD-17, HD-21 | HG-3 | Fixed (HG-3) |
 | `DAR-004` | Named re-exports lose aliases and cannot traverse barrels | medium | Duplicate | R | HD-18, HD-19 | HG-3 | Duplicate of CA-03; fixed (HG-3) |
-| `DAR-005` | Parameter lowering introduces keywords and duplicate names after allocation | medium | Agree | R | — | HG-6 | Open |
-| `DAR-006` | Override arity correction fails through a second inheritance level | medium | Agree | R | — | HG-6 | Open |
-| `DAR-007` | Inherited static-member hoisting creates unreserved top-level names | medium | Agree | R | — | HG-6 | Open |
-| `DAR-008` | Minted alias references retain a name that semantic allocation renames | medium | Agree | R | — | HG-6 | Open |
+| `DAR-005` | Parameter lowering introduces keywords and duplicate names after allocation | medium | Agree | R | — | HG-6 | Fixed (HG-6) |
+| `DAR-006` | Override arity correction fails through a second inheritance level | medium | Agree | R | — | HG-6 | Fixed (HG-6) |
+| `DAR-007` | Inherited static-member hoisting creates unreserved top-level names | medium | Agree | R | — | HG-6 | Fixed (HG-6) |
+| `DAR-008` | Minted alias references retain a name that semantic allocation renames | medium | Agree | R | — | HG-6 | Fixed (HG-6) |
 | `DAR-009` | Dependent generic defaults resolve against the caller binder | medium | Agree | R | — | HG-4 | Fixed (HG-4) |
 | `DAR-010` | Nullable generic aliases discard their explicit type arguments | medium | Agree | R | — | HG-4 | Fixed (HG-4) |
 | `DAR-011` | Hoisted object literals lose enclosing generic parameters | medium | Agree | R | — | HG-4 | Fixed (HG-4) |
@@ -81,11 +81,13 @@ each row.
 | `PLN-002` | A generic alias's right-hand side is read in the caller's type-parameter scope (`Id<T> = T` used from `g<U>` loses its arguments); found in HG-4 Phase B | medium | Agree | R | — | HG-4 | Fixed (HG-4) |
 | `PLN-003` | A nullable function alias drops its `\| null` / `\| undefined` (`type Cb<T> = ((x: T) => void) \| null` → non-nullable typedef); found in HG-4 Phase B (DAR-010's class) | low | Agree | R | — | HG-4 | Fixed (HG-4 fix1) |
 | `PLN-004` | A generic construct signature merged into a class emits `external Foo(U x)` plus `typedef U = dynamic` labelled "Unresolved TypeScript reference"; found in HG-4 Phase B (DAR-021's class) | low | Agree | R | HD-25 | HG-4 | Fixed (HG-4 fix1) |
-| `PLN-005` | A non-generic override of a generic method (`id(x: string): string` over `id<T>(x: T): T`) is an analyzer `invalid_override`; found in HG-4 Phase B, present at baseline (override arity, DAR-006's class) | medium | Agree | R | D-24 | HG-6 | Open |
+| `PLN-005` | A non-generic override of a generic method (`id(x: string): string` over `id<T>(x: T): T`) is an analyzer `invalid_override`; found in HG-4 Phase B, present at baseline (override arity, DAR-006's class) | medium | Agree | R | D-24 | HG-6 | Fixed (HG-6) |
 | `PLN-006` | An instance member whose key holds `.` or `,`, or is empty, binds the wrong property: `package:js` reads `@JS("a.b")` as `o["a"]["b"]`, cuts at `,`, and reads the Dart name for `""`; found in HG-5, present at baseline | medium | Agree | R | HD-26 | HG-5 | Fixed (HG-5 fix1) |
 | `PLN-007` | A static or enum member whose key is not a JavaScript identifier (`"light-blue"`, `16`) makes dart2js crash on its `@JS` path; found in HG-5, present at baseline (three.js `GPUFeatureMap`, ungated) | medium | Agree | R | HD-26 | HG-5 | Fixed (HG-5 fix1) |
-| `PLN-008` | Names that decode to one key or one Dart name collide: two source names binding one JavaScript key emit two members (`JS$a_u0062`, `JS$ab`), generated `library` names collide (`a b`, `a#b` → `library a_b;`); found in HG-5 | low | Agree | R | — | HG-6 | Open |
+| `PLN-008` | Names that decode to one key or one Dart name collide: two source names binding one JavaScript key emit two members (`JS$a_u0062`, `JS$ab`), generated `library` names collide (`a b`, `a#b` → `library a_b;`); found in HG-5 | low | Agree | R | HD-28 (pending) | HG-6 | Fixed (HG-6) |
 | `PLN-009` | Under a root, a value, function or class exported under a non-identifier name binds `@JS("Root.simple-alias")`: functions and variables fail at run time, a class crashes dart2js; found in HG-5 fix1, present at baseline (HG-3 routes) | medium | Agree | R | HD-27 | HG-5 | Fixed (HG-5 fix2) |
-| `PLN-010` | A class whose only constructor is private, extending a class whose constructors take arguments, fails analysis (`no_default_super_constructor`); found in HG-5 fix2, present at baseline | low | Agree | R | — | HG-6 | Open |
+| `PLN-010` | A class whose only constructor is private, extending a class whose constructors take arguments, fails analysis (`no_default_super_constructor`); found in HG-5 fix2, present at baseline | low | Agree | R | — | HG-6 | Fixed (HG-6) |
+| `PLN-011` | `pnpm test:dart`'s negative-consumer test crashes the Dart 3.13.7 analysis server on Linux: it reuses the shared analyzer cache of the hostile-text run (`a#b.dart`), the case RS-23 isolated for the positive run only; found in HG-6, present at baseline (12/13) | low | Agree | R | — | HG-6 | Fixed (HG-6) |
+| `PLN-012` | A JavaScript method named `call` binds as an instance member `call` on a `@JS` class: it analyzes clean, but dart2js compiles a call of it as `call$N` and it throws at run time; found in HG-6's runtime probe, present at baseline | medium | Agree | R | HD-28 (pending) | HG-6 | Fixed (HG-6) |
 
-**Counts:** 69 rows = 48 distinct defects (3 high, 26 medium, 19 low) + 8 duplicates + `T-11` + 2 VFY + 10 PLN. Open: 21 · Fixed: 40 (`CA-33`; HG-1: `CA-17`–`CA-20`, `VFY-001`, `VFY-002`; HG-2: `CA-08`, `CA-09`, `CA-13`, `CA-14`, `CA-30`, `DAR-001`, `DAR-002`, `DAR-023`; HG-3: `DAR-003`, `CA-03`, `CA-06`, `CA-07`; HG-4: `CA-01`, `CA-16`, `CA-26`, `CA-31`, `DAR-009`, `DAR-010`, `DAR-011`, `DAR-015`, `DAR-021`, `PLN-001`–`PLN-004`; HG-5: `CA-32`, `CA-11`, `CA-12`, `DAR-013`, `T-11`, `PLN-006`, `PLN-007`, `PLN-009`) · Duplicate: 8 (`CA-10` and seven `DAR`); each duplicate closes with its twin. (Until HG-4 this line said 31 Open where 32 rows were Open; corrected 2026-11-23.)
+**Counts:** 71 rows = 48 distinct defects (3 high, 26 medium, 19 low) + 8 duplicates + `T-11` + 2 VFY + 12 PLN. Open: 11 · Fixed: 52 (`CA-33`; HG-1: `CA-17`–`CA-20`, `VFY-001`, `VFY-002`; HG-2: `CA-08`, `CA-09`, `CA-13`, `CA-14`, `CA-30`, `DAR-001`, `DAR-002`, `DAR-023`; HG-3: `DAR-003`, `CA-03`, `CA-06`, `CA-07`; HG-4: `CA-01`, `CA-16`, `CA-26`, `CA-31`, `DAR-009`, `DAR-010`, `DAR-011`, `DAR-015`, `DAR-021`, `PLN-001`–`PLN-004`; HG-5: `CA-32`, `CA-11`, `CA-12`, `DAR-013`, `T-11`, `PLN-006`, `PLN-007`, `PLN-009`; HG-6: `CA-04`, `CA-05`, `CA-25`, `DAR-005`–`DAR-008`, `PLN-005`, `PLN-008`, `PLN-010`–`PLN-012`) · Duplicate: 8 (`CA-10` and seven `DAR`); each duplicate closes with its twin. (Until HG-4 this line said 31 Open where 32 rows were Open; corrected 2026-11-23.)

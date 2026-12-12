@@ -158,6 +158,30 @@ The drop-in replacement for the archived `js_facade_gen`, targeting
   of such a class compile.
 - Brackets in a type constraint's source text no longer hide a function from
   its library's public names.
+- Every Dart name is allocated against the names Dart itself declares (HG-6,
+  HD-28 pending): a member named `hashCode`, `runtimeType`, `noSuchMethod`,
+  `toString` (unless a valid override), like its owner, or (instance only)
+  `call` binds as `JS$name` through the class's extension; such static and
+  enum members become `Owner_JS$name` accessors (`CA-04`, `CA-05`,
+  `PLN-012`). A method named `call` used to analyze clean and throw under
+  dart2js.
+- Two spellings of one JavaScript key (`a\u0062` and `"ab"`) are one member,
+  the first kept, and two declarations of an interface that spell a key
+  differently still merge (`PLN-008`).
+- Destructured parameters get legal names that never collide with written or
+  rest parameters (`{switch: s}` is `JS$switch`; a rest `args` beside `args1`
+  is `args_1`…`args_5`) (`DAR-005`).
+- Overrides: arity correction reaches through every inheritance level, and an
+  override of a method with other type parameters takes the overridden
+  method's, with a comment (`DAR-006`, `PLN-005`). A private constructor over
+  a superclass that needs arguments emits a private external constructor
+  (`PLN-010`).
+- A hoisted static (`Child_foo`) and a minted alias keep the name the
+  allocator gave them; a declaration that would collide is renamed instead
+  (`DAR-007`, `DAR-008`). Two scopes such as `A` and `A$` no longer hoist
+  their literal types to one class: a scope path that does not decode back
+  to one scope gets a hash suffix (`Anon_A_property_0_x$6dc77b8d`)
+  (`CA-25`). Output for names already unique does not change.
 
 ### package:js backend (S5)
 

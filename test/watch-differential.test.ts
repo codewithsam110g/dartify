@@ -12,6 +12,14 @@ import { LinkReport } from "../src/engine/phase/linkerPhase";
  * every Dart output byte for byte, the linked IR, and the link report.
  */
 
+/**
+ * These tests run whole compilations many times over, so their timeouts are generous; `pnpm test:coverage`
+ * instruments every compilation and runs them several times slower, so it scales the timeouts with
+ * DARTIFY_TIMEOUT_SCALE (CI's Node 24 coverage step timed out the scripted edit sequence at 120 s unscaled).
+ */
+const TIMEOUT_SCALE = Number(process.env.DARTIFY_TIMEOUT_SCALE ?? "1") || 1;
+const timeout = (ms: number) => ms * TIMEOUT_SCALE;
+
 const FIXTURE = resolve("def_files/synthetic/watch");
 const GLOBALS_FIXTURE = resolve("def_files/synthetic/watch_globals");
 const INPUTS = ["base.d.ts", "derived.d.ts", "grand.d.ts", "other.d.ts", "barrel.d.ts", "script.d.ts"];
@@ -287,7 +295,7 @@ describe("watch mode equals a cold compilation after every edit", () => {
       await expectEquivalent(build, files, outDir, edit.name);
       edit.check?.([...build.files.values()].map((file) => file.content).join("\n"));
     }
-  }, 120_000);
+  }, timeout(120_000));
 
   async function runExportEdits(jsRoot: string | undefined) {
     const root = mkdtempSync(join(tmpdir(), "dartify-differential-exports-"));
@@ -361,15 +369,15 @@ describe("watch mode equals a cold compilation after every edit", () => {
     const linked = await edit("main imports a name the hash file now exports", "main.d.ts", (text) => `${text}export declare function twice(x: Hash, y: Hash): void;\n`);
     expect(mainOf(linked)).toContain("external void twice(Hash x, Hash y);");
     await edit("the file named with a percent loses its member", "a%41b.d.ts", replace("  value: number;\n", ""));
-  }, 120_000);
+  }, timeout(120_000));
 
   test("export-list edits, with a root", async () => {
     await runExportEdits("Root");
-  }, 120_000);
+  }, timeout(120_000));
 
   test("export-list edits, without a root", async () => {
     await runExportEdits(undefined);
-  }, 120_000);
+  }, timeout(120_000));
 
   /**
    * Global declarations merged across files (HD-06): the owner is the first
@@ -459,7 +467,7 @@ describe("watch mode equals a cold compilation after every edit", () => {
       const build = await session.build(step.touched.map((name) => join(root, name)));
       await expectEquivalent(build, files, outDir, step.name);
     }
-  }, 120_000);
+  }, timeout(120_000));
 
   /**
    * Augmentations of lib types the backend lowers to Dart SDK types (HD-23) and
@@ -611,7 +619,7 @@ describe("watch mode equals a cold compilation after every edit", () => {
       const build = await session.build(step.touched.map((name) => join(root, name)));
       await expectEquivalent(build, files, outDir, step.name);
     }
-  }, 120_000);
+  }, timeout(120_000));
 
   /**
    * The JavaScript Date is a `JSDate` in the shared support library (HD-24). A
@@ -716,7 +724,7 @@ describe("watch mode equals a cold compilation after every edit", () => {
       const hasSupport = [...build.files.keys()].some((path) => path.endsWith("dartify_support.dart"));
       expect(hasSupport, `${step.name}: support library present`).toBe(step.support);
     }
-  }, 120_000);
+  }, timeout(120_000));
 
   /** Edits real corpora, comparing every incremental build with a cold one. */
   async function runCorpus(source: string, inputs: string[], edits: Edit[]) {
@@ -843,7 +851,7 @@ describe("watch mode equals a cold compilation after every edit", () => {
       { name: "typeof: change the const", file: "leaflet.d.ts", apply: replace("export const ZOOM: 3;", 'export const ZOOM: "far";') },
       { name: "inheritance across files: GeoJsonObject member", file: "geojson.d.ts", apply: replace("export interface GeoJsonObject {", "export interface GeoJsonObject {\n    extra?: string;") },
     ]);
-  }, 180_000);
+  }, timeout(180_000));
 
   // ~15 s of cold three.js compilations: `pnpm test:incremental` and CI.
   test.skipIf(process.env.DARTIFY_INCREMENTAL !== "1")("three.js edit sequence", async () => {
@@ -853,6 +861,6 @@ describe("watch mode equals a cold compilation after every edit", () => {
       { name: "typeof: NearestFilter's literal", file: "src/constants.d.ts", apply: replace("export const NearestFilter: 1003;", "export const NearestFilter: 1004;") },
       { name: "re-exports: drop one from the barrel", file: "src/Three.Core.d.ts", apply: replace('export * from "./animation/AnimationAction.js";\n', "") },
     ]);
-  }, 300_000);
+  }, timeout(300_000));
 });
 

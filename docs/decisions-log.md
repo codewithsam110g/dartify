@@ -68,7 +68,7 @@ D-05–D-15 is in [history/plan-s0-s6.md](history/plan-s0-s6.md).
 - **Ref:** [history/plan-s0-s6.md](history/plan-s0-s6.md) "Product direction"
 
 ### D-06: v2 adds a dart:js_interop backend behind a flag
-- **Status:** Accepted
+- **Status:** Refined by D-34
 - **Scope:** area: v2
 - **Date:** 2026-11-05
 - **Decision:** **v2 adds a `dart:js_interop` backend behind a CLI flag** — a second `Backend` (`src/engine/emitter/backend.ts`) consuming the same owned `LinkedProgram`, not a second compiler. Platform types map to `package:web` instead of `dart:html`.
@@ -262,3 +262,19 @@ D-05–D-15 is in [history/plan-s0-s6.md](history/plan-s0-s6.md).
 - **Supersedes:** D-03 (refines it; the reason is in the Decision line above)
 - **Ref:** [process.md](process.md)
 
+### D-34: The v2 js_interop backend, as built
+- **Status:** Refined by D-35 (applied before the owner's agreement; [open-questions.md](open-questions.md) 12–19)
+- **Refined by:** D-35
+- **Scope:** area: v2
+- **Date:** 2026-12-12
+- **Decision:** **Refines D-06.** The `dart:js_interop` backend is `src/engine/emitter/jsinterop/`, a second `Backend` over the same `LinkedProgram`, selected by `--target js_interop` (`TranspilerOptions.target`, `WatchSessionOptions.target`, `transpileFromString`'s `target`); `--target package:js` is the default and its output stays byte-identical to v1, which the whole v1 gate enforces on the v2 branch. The backend follows the Dart interop documentation (https://dart.dev/interop/js-interop): every class and interface is an `extension type X._(JSObject _$X) implements JSObject` (each type its own representation name, so two same-library supertypes never both declare `_`); members are `external` with `@JS('key')` where the Dart name differs; an interface is an object-literal factory with named parameters for the keys that are Dart names; platform types are `package:web` extension types (the generated `WEB_TYPES` registry, checked against package:web in the Dart gate); arrays, promises and functions are `JSArray<T>`, `JSPromise<T>` and `JSFunction`; unions, `unknown` and `any` are `JSAny?`; generic parameters are bounded by `JSAny?` and type arguments are JavaScript types; `Date` is the same `JSDate` (with `toDateTime` / `fromDateTime`) as an extension type; keys and paths `@JS` cannot spell (`.`, `,`, empty) bind through `dart:js_interop_unsafe`; a call signature is a `call` method through `Reflect.apply`; a member named like an `Object` member gets a trailing `_`; a static that clashes with an inherited instance member is a top-level `Owner_name` binding; heritage on a JavaScript type with no extension type to implement is dropped with `HERITAGE_DROPPED`.
+- **Why:** `dart analyze` does not check `dart:js_interop`'s static rules and dart2js does (no Dart function types, `Object?`, `dynamic` or named parameters in externals; extension-type member conflicts; getter/setter subtyping), so each rule above was found and checked under dart2js 3.13, and the gate compiles every generated library. The names PHASE2 allocates (HD-28) are kept, so both targets bind the same keys and the runtime probes of the package:js gate run unchanged against the js_interop output (10 programs, the same expected output except where a list arrives as a `List<String>`). Alternatives turned down: a separate IR walk (D-06: one compiler); `@staticInterop` classes (deprecated in favour of extension types); mapping arrays to `List` (needs a copy at every call; `toDart` is explicit).
+- **Ref:** `test/dart/jsinterop-gate.test.ts`, `test/jsinterop-backend.test.ts`
+
+### D-35: js_interop output on real packages
+- **Status:** Accepted (applied before the owner's agreement; [open-questions.md](open-questions.md) 20–24)
+- **Scope:** area: v2
+- **Date:** 2026-12-12
+- **Decision:** **Refines D-34 after generating 26 real npm packages ([v2-real-packages.md](v2-real-packages.md)).** In js_interop output: every type parameter is bounded by `JSAny?`, its TypeScript bound in a comment; a supertype is left out, with a comment and a diagnostic, when it would make the type implement itself (`HERITAGE_CYCLE`, seen through `Partial`, `Required`, `Readonly` and structural conformances), implement one generic type with two sets of type arguments (`HERITAGE_GENERIC_CONFLICT`, the first kept), or repeat a `package:web` type a project supertype already implements (`HERITAGE_OVERLAP`); a read-only member whose supertypes have setters of other types, or setters from two declarations, also declares a setter of the getter's type, and a redeclared getter restates its own setter; import prefixes avoid every identifier the library's code uses and Dart's built-in identifiers; only Dart primitives (`JSString`, `JSNumber`, `JSBoolean` and typedefs of them) are converted with `.toDart` / `.toJS` in call signatures. package:js output is unchanged.
+- **Why:** each was a dart2js or analyzer error on a real package (bounds: TypeScript checks structurally, Dart nominally; heritage and setters: extension types cannot implement themselves or two instantiations of one type, and inherited setters must agree and take the getter's type; prefixes: a local name shadows a prefix and `static` cannot be one; conversion: `.toDart` exists on primitives only). Before, 14 of 26 packages compiled; after, all 26 compile with no analyzer errors. Alternatives turned down: failing generation on these shapes (every large package would fail); keeping named bounds (open question 20).
+- **Ref:** [v2-real-packages.md](v2-real-packages.md), `tools/realPackages.ts`, `def_files/synthetic/jsinterop/realworld/`, `test/jsinterop-backend.test.ts`

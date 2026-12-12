@@ -53,6 +53,8 @@ ID, when a brief cites an entry.
 | D-29 | **`docs/history/legacy/` is an exhibit**: not built, not type-checked, not cleaned up. | 2026-11-05 |
 | D-31 | **js_facade_gen parity is a floor, not the goal**: type safety and better DX over `dynamic`; every departure is recorded. | 2026-11-05 |
 | D-33 | **Who implements is chosen per piece of work**: the planner does small work itself, an implementer takes brief-sized work; same rules either way. | 2026-11-23 |
+| D-34 | **The v2 js_interop backend**: `--target js_interop` emits extension types over `dart:js_interop` and `package:web` from the same IR and names as package:js output. | 2026-12-12 |
+| D-35 | **js_interop output on real packages**: bounds become `JSAny?`; heritage Dart forbids is left out with a diagnostic; partner setters; strict import prefixes; primitive-only conversion. | 2026-12-12 |
 | HD-01 | The hardening gate keeps its decisions, register and briefs in `docs/hardening/`; imported audits are documents only. | 2026-11-05 |
 | HD-08 | CI pins the exact Dart SDK of the analyzer baseline; the SDK and `test/dart/baseline.json` change together. | 2026-11-05 |
 | HD-13 | **TypeScript syntax errors are generation failures**: every one reported with `file:line:col TSnnnn`, nothing written, exit 1 (refined by HD-16). | 2026-11-05 |
@@ -61,7 +63,7 @@ ID, when a brief cites an entry.
 
 | Area | Active decisions |
 |------|------------------|
-| v2 | D-06 |
+| v2 | D-06, D-34, D-35 |
 | pipeline | D-19 |
 | symbols | D-21 |
 | emitter | D-23, D-24, D-25, D-26 |

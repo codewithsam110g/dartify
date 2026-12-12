@@ -5,6 +5,8 @@
  * refused with what dartify does instead.
  */
 
+import { DEFAULT_TARGET, isOutputTarget, OUTPUT_TARGETS, OutputTarget } from "./engine/emitter/targets";
+
 /** The parsed arguments this module reads (yargs' camel-cased names). */
 export interface ParsedArgs {
   defFiles?: readonly (string | number)[];
@@ -18,6 +20,7 @@ export interface ParsedArgs {
   dryRun?: boolean;
   watch?: boolean;
   jsRoot?: string;
+  target?: string;
   skipFormatting?: boolean;
   generateHtml?: boolean;
   renameConflictingTypes?: boolean;
@@ -36,6 +39,8 @@ export interface CliOptions {
   dryRun: boolean;
   watch: boolean;
   jsRoot?: string;
+  /** `--target`: the output format. */
+  target: OutputTarget;
   /**
    * Positional inputs without a destination: the single resulting library is
    * printed to stdout, as js_facade_gen's basic usage did.
@@ -88,6 +93,13 @@ export function resolveCliOptions(args: ParsedArgs): CliOptions {
   }
   if (messages.length > 0) throw new CliUsageError(messages);
 
+  const target = args.target ?? DEFAULT_TARGET;
+  if (!isOutputTarget(target)) {
+    throw new CliUsageError([
+      `--target must be one of ${OUTPUT_TARGETS.join(", ")} (got ${JSON.stringify(target)}).`,
+    ]);
+  }
+
   const flagged = (args.defFiles ?? []).map(String);
   const positional = (args.inputs ?? []).map(String);
   const inputs = [...flagged, ...positional];
@@ -125,6 +137,7 @@ export function resolveCliOptions(args: ParsedArgs): CliOptions {
     dryRun: args.dryRun ?? false,
     watch: args.watch ?? false,
     ...(args.jsRoot !== undefined ? { jsRoot: args.jsRoot } : {}),
+    target,
     toStdout,
   };
 }

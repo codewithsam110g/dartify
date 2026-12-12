@@ -35,7 +35,7 @@ import { IRType } from "@ir/type";
 import { forEachIRType } from "@ir/visit";
 import { sourceFileOfFQN } from "@/symbol/fqn";
 import { SymbolTable } from "@/symbol/table";
-import { createPackageJsBackend } from "@emitter/packagejs/index";
+import { createBackend } from "@emitter/targets";
 import { isShapeCandidate } from "@emitter/packagejs/program";
 import { Backend } from "@emitter/backend";
 import {
@@ -155,7 +155,7 @@ export class WatchSession {
     this.outDir = options.outDir || "./dart_out";
     this.write = options.write ?? true;
     this.inputRoot = options.inputRoot ? resolve(options.inputRoot) : undefined;
-    this.backend = createPackageJsBackend(options.jsRoot ? { jsRoot: options.jsRoot } : {});
+    this.backend = createBackend({ jsRoot: options.jsRoot, target: options.target });
     this.run = new ResolutionRun(this.files, options.tsConfigFilePath);
   }
 

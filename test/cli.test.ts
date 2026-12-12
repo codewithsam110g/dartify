@@ -338,6 +338,41 @@ describe("js_facade_gen invocation shapes", () => {
   });
 });
 
+describe("--target selects the output format (D-06)", () => {
+  test("the default is package:js; --target js_interop writes dart:js_interop bindings", async () => {
+    const root = await project({ "a.d.ts": "export declare function greet(name: string): Promise<string>;\n" });
+    expect(run(root, "-o", "plain", "a.d.ts").status).toBe(0);
+    const plain = await readFile(join(root, "plain", "a.dart"), "utf8");
+    expect(plain).toContain("import 'package:js/js.dart';");
+
+    expect(run(root, "-o", "named", "--target", "package:js", "a.d.ts").status).toBe(0);
+    expect(await readFile(join(root, "named", "a.dart"), "utf8")).toBe(plain);
+
+    const result = run(root, "-o", "interop", "--target", "js_interop", "a.d.ts");
+    expect(result.status).toBe(0);
+    const dart = await readFile(join(root, "interop", "a.dart"), "utf8");
+    expect(dart).toContain("import 'dart:js_interop';");
+    expect(dart).toContain('@JS("greet")\nexternal JSPromise<JSString> greet(String name);');
+    expect(dart).not.toContain("package:js");
+  });
+
+  test("stdout mode prints the js_interop library", async () => {
+    const root = await project({ "a.d.ts": VALID });
+    const result = run(root, "--target=js_interop", "a.d.ts");
+    expect(result.status).toBe(0);
+    expect(result.stdout).toContain('@JS("answer")\nexternal num get answer;');
+  });
+
+  test("an unknown target exits 1 naming the choices, and writes nothing", async () => {
+    const root = await project({ "a.d.ts": VALID });
+    const result = run(root, "-o", "out", "--target", "dart:js_interop", "a.d.ts");
+    expect(result.status).toBe(1);
+    expect(result.stderr).toMatch(/package:js/);
+    expect(result.stderr).toMatch(/js_interop/);
+    expect(existsSync(join(root, "out"))).toBe(false);
+  });
+});
+
 describe("watch mode reports like a one-shot run", () => {
   const MISSING = "export interface A { [Symbol.iterator](): Iterator<number> }\nexport declare const a: Missing;\n";
 

@@ -45,10 +45,23 @@ function valuePrefix(name: string): string {
  * lives, so barrel chains need no intermediate step. `export * as ns` becomes a
  * comment naming the `import … as ns` that gives the same spelling in Dart.
  */
+/**
+ * The declaration emitters a public name copies from. The `package:js`
+ * backend's are the default; another backend passes its own.
+ */
+export interface PublicNameEmitters {
+  emitFunction: typeof emitFunction;
+  emitVariable: typeof emitVariable;
+  emitTypeParams: typeof emitTypeParams;
+}
+
+const PACKAGE_JS_EMITTERS: PublicNameEmitters = { emitFunction, emitVariable, emitTypeParams };
+
 export function planPublicNames(
   input: LibraryInput,
   index: ProgramIndex,
   context: EmitContext,
+  emitters: PublicNameEmitters = PACKAGE_JS_EMITTERS,
 ): PublicNamePlan {
   const directives = new Map<string, ReExport>();
   const aliasLines: string[] = [];
@@ -146,7 +159,7 @@ export function planPublicNames(
             exportFrom(declaredIn, [own]);
             continue;
           }
-          const lines = aliasFor(input, index, context, {
+          const lines = aliasFor(input, index, context, emitters, {
             fqn,
             symbol,
             facet,
@@ -221,6 +234,7 @@ function aliasFor(
   input: LibraryInput,
   index: ProgramIndex,
   context: EmitContext,
+  emitters: PublicNameEmitters,
   target: AliasTarget,
 ): string[] | undefined {
   const { facet, fqn, aliasName } = target;
@@ -238,7 +252,8 @@ function aliasFor(
       currentFQN: fqn,
       segmentsOverride: own ?? jsSegments(facet, { ...context, currentFQN: fqn }),
     };
-    const emitted = kind === IRDeclKind.Function ? emitFunction(renamed, scoped) : emitVariable(renamed, scoped);
+    const emitted =
+      kind === IRDeclKind.Function ? emitters.emitFunction(renamed, scoped) : emitters.emitVariable(renamed, scoped);
     return [...doc, ...emitted.lines.filter((line) => !line.startsWith("///"))];
   }
 
@@ -252,7 +267,7 @@ function aliasFor(
       ? own
       : context.plan.siblingName(input.outputPathOfFile.get(target.declaredIn)!, own);
   const inner = withTypeParams(context, typeParams);
-  const parameters = emitTypeParams(typeParams, inner);
+  const parameters = emitters.emitTypeParams(typeParams, inner);
   const args =
     typeParams.length > 0 ? `<${typeParams.map((parameter) => parameter.dartName ?? parameter.name).join(", ")}>` : "";
   return [...doc, `typedef ${aliasName}${parameters} = ${source}${args};`];

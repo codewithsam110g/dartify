@@ -19,8 +19,10 @@ generated files, so **swapping the generator and re-running it** is near-zero
 friction, while migrating to `dart:js_interop` is a project.
 
 v1 therefore emits `package:js` bindings deliberately, not out of staleness.
-A `dart:js_interop` backend is planned for v2 behind a CLI flag; the compiler's
-IR is target-agnostic and v2 is a second backend, not a second compiler.
+v2 adds a `dart:js_interop` backend behind `--target js_interop`
+([below](#dartjs_interop-output---target-js_interop)); the compiler's IR is
+target-agnostic and it is a second backend, not a second compiler. Without the
+flag the output is the `package:js` output, byte for byte.
 
 ## What v1 delivers
 
@@ -142,6 +144,8 @@ Options:
       --dry-run                   Show what would be processed without writing files
   -w, --watch                     Rebuild incrementally whenever an input changes
       --js-root <name>            Global that module libraries are reached through (e.g. THREE)
+      --target <format>           package:js (the default, js_facade_gen-compatible) or js_interop
+                                  (dart:js_interop with package:web)
   -h, --help                      Show help
       --version                   Show version number
 ```
@@ -161,6 +165,9 @@ dart_bindgen -d "types/**/*.d.ts" -o ./generated --watch
 
 # A module library loaded as a <script> global (three.js exposes THREE)
 dart_bindgen -d "node_modules/@types/three/index.d.ts" -o ./generated --js-root THREE
+
+# dart:js_interop bindings (extension types, package:web) instead of package:js
+dart_bindgen -d "types/**/*.d.ts" -o ./generated --target js_interop
 ```
 
 Libraries that declare `export as namespace X` (Leaflet's `L`) get that root
@@ -349,6 +356,81 @@ extension JSDateToDateTime on JSDate {
   library states it inline. Your own `JSDate` is never captured: the generated
   class takes another name.
 
+### `dart:js_interop` output (`--target js_interop`)
+
+`--target js_interop` writes bindings in the form the
+[Dart interop documentation](https://dart.dev/interop/js-interop) recommends,
+for code that has moved to `dart:js_interop` and `package:web` (and for Wasm).
+Each library needs `package:web`:
+
+```yaml
+dependencies:
+  web: ^1.1.0
+```
+
+The same input gives the same names and binds the same JavaScript keys as the
+`package:js` output; the shapes are those of `dart:js_interop`:
+
+```dart
+@JS("Point")
+extension type Point._(JSObject _$Point) implements JSObject {
+  external Point(num x, [num? y]);
+  external num get x;
+  external set x(num value);
+  external static Point origin();
+  @JS("toString")
+  external String toString_();
+}
+
+extension type Options._(JSObject _$Options) implements JSObject {
+  external factory Options({required String name, num? size});   // a JavaScript object literal
+  external String get name;
+  external set name(String value);
+  external num? get size;
+  external set size(num? value);
+}
+
+@JS("when")
+external JSPromise<JSArray<JSDate>> when(JSDate d);
+```
+
+| TypeScript | `package:js` (default) | `js_interop` |
+|---|---|---|
+| class, interface | `@JS() class`, `@anonymous` factory | `extension type … implements JSObject`, object-literal factory |
+| DOM types (`HTMLElement`) | `dart:html` | `package:web` |
+| `T[]`, `Promise<T>` | `List<T>`, `Promise<T>` class | `JSArray<T>`, `JSPromise<T>` |
+| function types | Dart function types | `JSFunction` (pass a Dart function with `.toJS`) |
+| unions, `unknown`, `any` | named typedef for `dynamic` | named typedef for `JSAny?` |
+| generic `<T>` | `<T>` | `<T extends JSAny?>`; type arguments are `JSString`, `JSNumber`, … |
+| `Date` | `JSDate` class | `JSDate` extension type, same conversions |
+| keys `@JS` cannot spell (`"a.b"`, `""`) | `js_util` | `dart:js_interop_unsafe` |
+| a call signature | `call` on the class | `call` method through `Reflect.apply` |
+
+What `dart:js_interop` rules out is never silent: a member named like an
+`Object` member (`toString`) takes a trailing `_` and keeps its key; a static
+that clashes with an inherited instance member is a top-level `Owner_name`
+binding; heritage on a JavaScript type with no extension type to implement is
+dropped with the `HERITAGE_DROPPED` diagnostic and a comment on the type; a
+supertype that would make a type implement itself, implement one generic type
+twice with different type arguments, or repeat a `package:web` type is left out
+the same way (`HERITAGE_CYCLE`, `HERITAGE_GENERIC_CONFLICT`,
+`HERITAGE_OVERLAP`). A type parameter's TypeScript bound is kept in a comment,
+because TypeScript checks bounds structurally and Dart nominally. The design is
+decisions D-34 and D-35.
+
+Measured on the same corpora: every Dart-gate fixture set (h3, Leaflet, the
+420 three.js libraries, the synthetic sets), the 90 js_facade_gen reference
+cases and the hostile-text fixture analyze with no diagnostics and compile under
+dart2js, which checks the `dart:js_interop` rules `dart analyze` does not; the
+dart2js runtime probes of the `package:js` gate run against the js_interop
+libraries with the same expected output.
+
+On 26 widely used npm packages (three.js, PixiJS, Chart.js, D3, MapLibre,
+OpenLayers, Tone.js, RxJS, Phaser, Cesium and others), the js_interop output of
+every one analyzes with no errors and compiles under dart2js; the package:js
+output, held to v1's, compiles for 9 of them. The run, its method and the
+remaining warnings are in [docs/v2-real-packages.md](docs/v2-real-packages.md).
+
 ### What counts as input, and when a run fails
 
 The input is declaration files: `.d.ts`, `.d.mts` and `.d.cts` (each written
@@ -449,11 +531,14 @@ Implementation code is out of scope.
 ```bash
 pnpm install
 pnpm test                 # unit, smoke, conformance and h3-golden tests
-pnpm test:dart            # dart analyze baseline + dart2js runtime probe (needs a Dart SDK)
+pnpm test:dart            # both targets: dart analyze + dart2js runtime probes (needs a Dart SDK)
+pnpm test:dart:jsinterop  # the dart:js_interop target alone
 pnpm test:e2e             # generated bindings run against real h3-js, three and leaflet (needs Dart)
 pnpm test:incremental     # watch mode must equal a cold build after every scripted edit
 pnpm bench                # watch rebuild latency per corpus, each build verified
 pnpm browser-types        # platform-type registry checked against the installed Dart SDK
+pnpm web-types            # js_interop's package:web registry checked against package:web
+pnpm real-packages        # both outputs on real npm packages (docs/v2-real-packages.md)
 pnpm test:stress          # the full 1,726-file corpus (opt-in, minutes)
 pnpm exec tsc --noEmit
 pnpm build

@@ -316,9 +316,9 @@ describe("js_facade_gen invocation shapes", () => {
 describe("watch mode reports like a one-shot run", () => {
   const MISSING = "export interface A { [Symbol.iterator](): Iterator<number> }\nexport declare const a: Missing;\n";
 
-  async function until(predicate: () => boolean, what: string, timeoutMs = 25_000): Promise<void> {
+  async function until(predicate: () => boolean | Promise<boolean>, what: string, timeoutMs = 25_000): Promise<void> {
     const deadline = Date.now() + timeoutMs;
-    while (!predicate()) {
+    while (!(await predicate())) {
       if (Date.now() > deadline) throw new Error(`timed out waiting for ${what}`);
       await new Promise((done) => setTimeout(done, 50));
     }
@@ -352,6 +352,47 @@ describe("watch mode reports like a one-shot run", () => {
       await until(() => stderr.includes("TS1005"), "the syntax errors");
       expect(stderr).toMatch(/t\.d\.ts:1:\d+ TS1005 /);
       await until(() => stdout.includes("generation error(s); nothing written"), "the failed-build status");
+    } finally {
+      child.kill("SIGTERM");
+      await new Promise((done) => child.once("exit", done));
+    }
+  }, 90_000);
+
+  /**
+   * HG-7: the watched directory is the inputs' common directory segment by segment (`CA-15`): with inputs in
+   * `types` and `types2` it is their parent, so an edit in either rebuilds. And a file an input imports that did
+   * not exist when the watch started is picked up once it is created (`DAR-016`).
+   */
+  test("inputs in sibling directories sharing a prefix are all watched; a missing import is picked up when created", async () => {
+    const root = await project({
+      "src/types/a.d.ts": 'import { C } from "./c";\nexport declare const a: C;\n',
+      "src/types2/b.d.ts": "export declare const b: number;\n",
+      "shared/s.d.ts": "export interface S { x: number }\n",
+    });
+    let stdout = "";
+    const child: ChildProcess = spawn(
+      process.execPath,
+      [cli, "-d", "src/types/a.d.ts", "src/types2/b.d.ts", "-o", "watched", "-w"],
+      { cwd: root },
+    );
+    child.stdout!.setEncoding("utf8").on("data", (chunk: string) => (stdout += chunk));
+    try {
+      await until(() => stdout.includes("Watching"), "the initial build");
+      expect(stdout).toMatch(/Watching src for changes/);
+      await writeFile(join(root, "src/types2/b.d.ts"), 'import { S } from "../../shared/s";\nexport declare const b: string;\nexport declare const s: S;\n');
+      await until(() => /Rebuilt \([^)]*b\.d\.ts/.test(stdout), "the rebuild of types2/b.d.ts");
+      await until(async () => (await readFile(join(root, "watched/types2/b.dart"), "utf8")).includes("String get b"), "the new b.dart");
+
+      // A file imported from outside the inputs' directory is watched too (RS-25).
+      await writeFile(join(root, "shared/s.d.ts"), "export interface S { y: string }\n");
+      await until(() => /Rebuilt \([^)]*shared[/\\]s\.d\.ts/.test(stdout), "the rebuild of shared/s.d.ts");
+
+      await writeFile(join(root, "src/types/c.d.ts"), "export interface C { x: number }\n");
+      await until(() => existsSync(join(root, "watched/types/c.dart")), "c.dart");
+      await until(
+        async () => (await readFile(join(root, "watched/types/a.dart"), "utf8")).includes("import 'c.dart' show C;"),
+        "a.dart importing c.dart",
+      );
     } finally {
       child.kill("SIGTERM");
       await new Promise((done) => child.once("exit", done));

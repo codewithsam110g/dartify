@@ -734,6 +734,106 @@ describe("watch mode equals a cold compilation after every edit", () => {
     }
   }
 
+  /**
+   * HG-7: state a watch session keeps beyond one file. A global declared in a module file reaches files that never
+   * import it (`CA-02`); a file an import could not find is created, then deleted (`DAR-016`); a program goes from
+   * one emitted library to two and back, which moves shared support (`DAR-017`). Each step equals a cold build,
+   * with a tsconfig and without.
+   */
+  interface StateStep {
+    name: string;
+    write?: Record<string, string>;
+    remove?: string[];
+    check?: (dart: string) => void;
+  }
+  async function runStateSteps(label: string, initial: Record<string, string>, inputs: string[], steps: StateStep[], tsconfig: boolean) {
+    const root = mkdtempSync(join(tmpdir(), "dartify-differential-state-"));
+    roots.push(root);
+    for (const [name, content] of Object.entries(initial)) writeFileSync(join(root, name), content);
+    const files = inputs.map((name) => join(root, name));
+    const outDir = join(root, "out");
+    let tsConfigFilePath: string | undefined;
+    if (tsconfig) {
+      tsConfigFilePath = join(root, "tsconfig.json");
+      writeFileSync(tsConfigFilePath, JSON.stringify({ compilerOptions: { module: "esnext", moduleResolution: "bundler" } }));
+    }
+    const options = { files, outDir, ...(tsConfigFilePath ? { tsConfigFilePath } : {}) };
+    const session = new WatchSession(options);
+    const equivalent = async (build: WatchBuild, step: string) => {
+      const fresh = await new Transpiler(options).render();
+      const freshProgram = (await new Transpiler(options).analyzeProgram()).program;
+      const dart = (map: Map<string, { content: string }>) =>
+        Object.fromEntries([...map].map(([path, file]) => [path, file.content]).sort());
+      const where = `${label}${tsconfig ? " (tsconfig)" : ""}: ${step}`;
+      expect(dart(build.files), `${where}: Dart output`).toEqual(dart(fresh.files));
+      expect(canonical(build.program.symbols), `${where}: linked IR`).toBe(canonical(freshProgram.symbols));
+      expect(canonical(reportView(build.analysis.link)), `${where}: link report`).toBe(
+        canonical(reportView(fresh.analysis.link)),
+      );
+      expect(build.analysis.generation, `${where}: generation diagnostics`).toEqual(fresh.analysis.generation);
+    };
+    await equivalent(await session.build(), "initial build");
+    for (const step of steps) {
+      for (const [name, content] of Object.entries(step.write ?? {})) writeFileSync(join(root, name), content);
+      for (const name of step.remove ?? []) unlinkSync(join(root, name));
+      const changed = [...Object.keys(step.write ?? {}), ...(step.remove ?? [])].map((name) => join(root, name));
+      const build = await session.build(changed);
+      await equivalent(build, step.name);
+      step.check?.([...build.files.values()].map((file) => file.content).join("\n"));
+    }
+  }
+
+  const GLOBAL = (body: string) => `export {};\ndeclare global {\n  interface Gfoo {\n${body}\n  }\n}\n`;
+  const STATE_SCENARIOS: [string, Record<string, string>, string[], StateStep[]][] = [
+    [
+      "a module's global moves, is removed and comes back (CA-02)",
+      { "a.d.ts": GLOBAL("    x: number;"), "b.d.ts": "export declare const g: Gfoo;\n", "c.d.ts": "export {};\n" },
+      ["a.d.ts", "b.d.ts", "c.d.ts"],
+      [
+        { name: "moved to c", write: { "a.d.ts": "export {};\n", "c.d.ts": GLOBAL("    x: number;") } },
+        { name: "removed", write: { "c.d.ts": "export {};\n" }, check: (dart) => expect(dart).toContain("typedef Gfoo = dynamic;") },
+        { name: "back with another member", write: { "c.d.ts": GLOBAL("    y: string;") }, check: (dart) => expect(dart).toContain("import 'c.dart' show Gfoo;") },
+        { name: "augmented from a second module", write: { "a.d.ts": GLOBAL("    z: boolean;") } },
+      ],
+    ],
+    [
+      "a missing import is created, used, and deleted (DAR-016)",
+      { "a.d.ts": 'import { B } from "./b";\nexport declare const b: B;\n' },
+      ["a.d.ts"],
+      [
+        { name: "b created", write: { "b.d.ts": "export interface B {\n  x: number;\n}\n" }, check: (dart) => expect(dart).toContain("import 'b.dart' show B;") },
+        { name: "a edited", write: { "a.d.ts": 'import { B } from "./b";\nexport declare const b: B;\nexport declare const c: number;\n' } },
+        { name: "b edited", write: { "b.d.ts": "export interface B {\n  x: string;\n}\n" } },
+        { name: "b deleted", remove: ["b.d.ts"], check: (dart) => expect(dart).not.toContain("b.dart") },
+        { name: "a edited after the deletion", write: { "a.d.ts": 'import { B } from "./b";\nexport declare const b: B;\n' } },
+        { name: "b created again", write: { "b.d.ts": "export interface B {\n  y: number;\n}\n" } },
+      ],
+    ],
+    [
+      "one emitted library becomes two and back (DAR-017)",
+      { "a.d.ts": "export declare const a: Promise<number>;\n", "b.d.ts": "export {};\n" },
+      ["a.d.ts", "b.d.ts"],
+      [
+        {
+          name: "b gets its first declaration",
+          write: { "b.d.ts": "export declare function save(p: Promise<number>): void;\n" },
+          check: (dart) => expect(dart).toContain("import 'dartify_support.dart' show Promise;"),
+        },
+        { name: "b is empty again", write: { "b.d.ts": "export {};\n" }, check: (dart) => expect(dart).not.toContain("dartify_support") },
+      ],
+    ],
+  ];
+
+  test.each(
+    STATE_SCENARIOS.flatMap(([label, ...rest]) => [false, true].map((tsconfig) => [label, tsconfig, ...rest] as const)),
+  )(
+    "watch state: %s (tsconfig: %s)",
+    async (label, tsconfig, initial, inputs, steps) => {
+      await runStateSteps(label, initial, inputs, steps, tsconfig);
+    },
+    60_000,
+  );
+
   test("Leaflet edit sequence", async () => {
     await runCorpus("def_files/leaflet", ["leaflet.d.ts", "geojson.d.ts"], [
       { name: "inheritance: member on the Layer base class", file: "leaflet.d.ts", apply: replace("export class Layer extends Evented {", "export class Layer extends Evented {\n    benchmarkMember?: number;") },

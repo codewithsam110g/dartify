@@ -8,7 +8,7 @@
 import yargs from "yargs/yargs";
 import { hideBin } from "yargs/helpers";
 import path from "path";
-import { RenderReport, TranspileException, Transpiler } from "./transpiler";
+import { RenderReport, resolvedInputRoot, TranspileException, Transpiler } from "./transpiler";
 import { collectInputs } from "./cliInputs";
 import {
   CliOptions,
@@ -297,11 +297,9 @@ async function watchFiles(files: string[], options: CliOptions): Promise<void> {
   // the first real edit is as fast as later ones; outputs are unchanged.
   await session.build([files[0]]);
 
-  const roots = [...new Set(files.map((file) => path.dirname(file)))];
-  const root = roots.reduce((common, directory) => {
-    while (!directory.startsWith(common)) common = path.dirname(common);
-    return common;
-  });
+  // The inputs' common directory, compared segment by segment: `types` and
+  // `types2` share their parent, not `types` (CA-15).
+  const root = resolvedInputRoot(files);
   const pending = new Set<string>();
   let timer: NodeJS.Timeout | undefined;
   let running = Promise.resolve();
@@ -311,18 +309,35 @@ async function watchFiles(files: string[], options: CliOptions): Promise<void> {
     running = running.then(async () => {
       try {
         report(`Rebuilt (${changed.map((file) => path.relative(process.cwd(), file)).join(", ")})`, await session.build(changed));
+        watchImports();
       } catch (error) {
         console.error("Rebuild failed:", error instanceof Error ? error.message : error);
       }
     });
   };
-  watch(root, { recursive: true }, (_, fileName) => {
+  const changedUnder = (directory: string) => (_: unknown, fileName: string | Buffer | null) => {
     // `.ts`, `.mts` and `.cts`: declaration inputs and the files they import.
     if (!fileName || !/\.[cm]?ts$/.test(fileName.toString())) return;
-    pending.add(path.resolve(root, fileName.toString()));
+    pending.add(path.resolve(directory, fileName.toString()));
     clearTimeout(timer);
     timer = setTimeout(flush, 25);
-  });
+  };
+  watch(root, { recursive: true }, changedUnder(root));
+  // A file the program imports from outside the inputs' directory (not from
+  // `node_modules`) is watched through its own directory (RS-25).
+  const outside = new Map<string, ReturnType<typeof watch>>();
+  const watchImports = () => {
+    for (const file of session.sourceFiles()) {
+      const directory = path.dirname(path.resolve(file));
+      if (isInside(root, directory) || outside.has(directory)) continue;
+      try {
+        outside.set(directory, watch(directory, changedUnder(directory)));
+      } catch {
+        // A directory that vanished: the next build no longer reads from it.
+      }
+    }
+  };
+  watchImports();
   console.log(`Watching ${path.relative(process.cwd(), root) || "."} for changes (Ctrl+C to stop)`);
   await new Promise(() => undefined);
 }

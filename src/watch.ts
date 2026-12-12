@@ -24,6 +24,7 @@
  * compiler state (task 4.11). Its output is identical to a fresh
  * `Transpiler.render()` (`test/watch.test.ts`).
  */
+import { existsSync } from "fs";
 import { mkdir, rm, writeFile } from "fs/promises";
 import { dirname, resolve } from "path";
 import { ResolvedModuleExport } from "@/symbol/exports";
@@ -138,7 +139,7 @@ export class WatchSession {
   private readonly states = new Map<string, FileState>();
   private readonly renderCache = new Map<string, unknown>();
   private readonly lastWritten = new Map<string, string>();
-  private wasMultiLibrary: boolean | undefined;
+  private rendered = false;
   private liveFiles: Set<string> | undefined;
   private readonly statementCaches = new Map<string, StatementCache>();
   private built = false;
@@ -175,8 +176,34 @@ export class WatchSession {
       ? new Set([...changed].map((file) => toForwardSlash(resolve(file))))
       : undefined;
     if (changedFiles && this.built) {
+      // A created or deleted file can change what an import resolves to.
+      const project = this.run.project;
+      if ([...changedFiles].some((file) => (project.getSourceFile(file) !== undefined) !== existsSync(file))) {
+        this.run.invalidateResolutions();
+      }
+      // The compiler keeps an unchanged file's resolved imports, even to a
+      // file that is gone; its importers are re-read so that they resolve
+      // again (DAR-016) and no stale node of the deleted file is reached.
+      const deleted = new Set(
+        [...changedFiles].filter((file) => project.getSourceFile(file) !== undefined && !existsSync(file)),
+      );
+      const importersOfDeleted =
+        deleted.size === 0
+          ? []
+          : project.getSourceFiles().filter((sourceFile) => {
+              const path = toForwardSlash(sourceFile.getFilePath());
+              return !deleted.has(path) && (referencedFiles(sourceFile) ?? []).some((file) => deleted.has(file));
+            });
       for (const file of changedFiles) {
-        this.run.project.getSourceFile(file)?.refreshFromFileSystemSync();
+        const sourceFile = this.run.project.getSourceFile(file);
+        if (sourceFile) sourceFile.refreshFromFileSystemSync();
+        // A file the project never loaded may be one an import could not find
+        // before (DAR-016): loading it makes the compiler resolve that import
+        // again; `resolveAndCategorize` drops it if nothing reaches it.
+        else if (existsSync(file)) this.run.project.addSourceFileAtPath(file);
+      }
+      for (const importer of importersOfDeleted) {
+        if (!importer.wasForgotten()) importer.replaceWithText(importer.getFullText());
       }
     }
     this.run.resolveAndCategorize();
@@ -187,7 +214,7 @@ export class WatchSession {
       this.liveFiles.size !== live.size ||
       [...live].some((file) => !this.liveFiles!.has(file));
     this.liveFiles = live;
-    const seeds = this.seedFiles(changedFiles, live);
+    const seeds = this.seedFiles(changedFiles, live, fileSetChanged);
     const unchanged = fileSetChanged
       ? undefined
       : new Set([...live].filter((file) => !seeds.has(file)));
@@ -236,7 +263,10 @@ export class WatchSession {
       dirty.add(file);
       // Only a file's own edits are safe to replay statement by statement; a
       // file regenerated because an import changed may bind names differently.
-      if (!seeds.has(file) || scriptChanged) this.statementCaches.delete(file);
+      // A seed re-bound because its imports resolve elsewhere is not its own
+      // edit either (DAR-016).
+      const ownEdit = seeds.has(file) && (!changedFiles || changedFiles.has(file) || !this.states.has(file));
+      if (!ownEdit || scriptChanged) this.statementCaches.delete(file);
       let statementCache = this.statementCaches.get(file);
       if (!statementCache) this.statementCaches.set(file, (statementCache = new Map()));
       const previous = this.states.get(file);
@@ -342,15 +372,16 @@ export class WatchSession {
     const program: LinkedProgram = { symbols: table, namespaceExports, moduleExports, report };
     const linkTime = lap();
 
-    // Render only affected libraries; a change between one and several
-    // libraries moves shared support, so it re-renders everything.
+    // Render only affected libraries. A change between one and several
+    // emitted libraries moves shared support; the backend sees it, because a
+    // library's cache key holds the support placement it was rendered under
+    // (DAR-017: the number of loaded files is not the number of libraries).
     const inputRoot = this.inputRoot ?? resolvedInputRoot(resolution.inputFiles);
-    const multiLibrary = this.states.size > 1;
     const renderDirty =
-      this.wasMultiLibrary === undefined || this.wasMultiLibrary !== multiLibrary || heritageChanged
+      !this.rendered || heritageChanged
         ? new Set(live)
         : new Set([...dirty, ...heritageDependents(table, memberChanged)]);
-    this.wasMultiLibrary = multiLibrary;
+    this.rendered = true;
     const files = renderAllFiles(program, this.outDir, inputRoot, false, this.backend, {
       dirty: renderDirty,
       cache: this.renderCache,
@@ -396,11 +427,42 @@ export class WatchSession {
     };
   }
 
+  /**
+   * The source files the last build read, inputs and the files they import,
+   * outside any `node_modules` directory: what a file-system watch has to
+   * cover to see every edit that can change the output.
+   */
+  public sourceFiles(): string[] {
+    return [...(this.liveFiles ?? [])].filter((file) => !/(^|\/)node_modules\//.test(file)).sort();
+  }
+
   /** Files to regenerate first: changed or new files; everything on the first build. */
-  private seedFiles(changed: Set<string> | undefined, live: Set<string>): Set<string> {
+  private seedFiles(
+    changed: Set<string> | undefined,
+    live: Set<string>,
+    fileSetChanged: boolean,
+  ): Set<string> {
     if (!changed || !this.built) return new Set(live);
     const seeds = new Set<string>();
     for (const file of live) if (!this.states.has(file) || changed.has(file)) seeds.add(file);
+    // When files came or went, an unchanged file's import can resolve to
+    // another file than before (one created where an import found nothing,
+    // DAR-016): such a file re-binds as if edited.
+    if (fileSetChanged) {
+      for (const file of live) {
+        const state = this.states.get(file);
+        const sourceFile = this.run.project.getSourceFile(file);
+        if (!state || !sourceFile || seeds.has(file)) continue;
+        const now = referencedFiles(sourceFile);
+        if (
+          now === undefined ||
+          now.length !== state.dependencies.size ||
+          now.some((dependency) => !state.dependencies.has(dependency))
+        ) {
+          seeds.add(file);
+        }
+      }
+    }
     // A deleted file's importers must re-bind.
     for (const file of changed) {
       if (live.has(file) || !this.states.has(file)) continue;
@@ -708,6 +770,15 @@ function heritageDependents(
     }
   }
   return result;
+}
+
+/** The files a source file imports or references; undefined when one of them was forgotten (deleted). */
+function referencedFiles(sourceFile: import("ts-morph").SourceFile): string[] | undefined {
+  try {
+    return sourceFile.getReferencedSourceFiles().map((referenced) => toForwardSlash(referenced.getFilePath()));
+  } catch {
+    return undefined;
+  }
 }
 
 function isModule(sourceFile: { compilerNode: unknown }): boolean {

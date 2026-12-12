@@ -377,7 +377,10 @@ function renderLibrary(
  * Dart names those resolve to (the `show` lists spell them).
  */
 function exportKeyOf(input: LibraryInput, index: ProgramIndex, routes: RoutePlan): string {
-  const key = routes.keyOf(input.sourceFile);
+  // Where shared support lives is part of what a library says: one library
+  // declares it inline, several import it (E-40), so a library rendered under
+  // the other placement is never reused (DAR-017).
+  const key = JSON.stringify([routes.keyOf(input.sourceFile), input.supportPath ?? null]);
   if (input.moduleExports.length === 0) return key;
   const dartNames = input.moduleExports.flatMap((record) =>
     record.kind === "named"

@@ -24,6 +24,7 @@ import { afterAll, beforeAll, describe, expect, test } from "vitest";
 import { Transpiler } from "../../src/transpiler";
 import { runAllCases } from "../conformance/run";
 import { FILE_NAMES, hostileFiles } from "./hostile-text";
+import { checkRegistry } from "../../tools/browserTypes";
 
 const ENABLED = process.env.DARTIFY_DART === "1";
 
@@ -545,6 +546,18 @@ describe.skipIf(!ENABLED)("Dart acceptance gate", () => {
     const stdout = run("node", ["exports_run.cjs"], root);
     expect(stdout).toBe(readFileSync(resolve("def_files/synthetic/exports/main.expected"), "utf8"));
   }, 600_000);
+
+  test("every platform-type registry entry names a class this Dart SDK declares (HD-10)", () => {
+    const home = mkdtempSync(join(tmpdir(), "dartify-browser-types-home-"));
+    try {
+      const result = checkRegistry(home);
+      expect(result.entries).toBeGreaterThan(400);
+      expect(result.missing).toEqual([]);
+      expect(result.other).toEqual([]);
+    } finally {
+      rmSync(home, { recursive: true, force: true });
+    }
+  }, 300_000);
 
   test("dart2js output merges globals across files and augments browser types at runtime", () => {
     // Settings declared in three files is one class; the extension on

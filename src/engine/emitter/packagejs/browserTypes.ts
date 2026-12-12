@@ -9,7 +9,10 @@
  * Every retained entry was validated against Dart SDK 3.13 by analyzing a
  * prefixed reference to it; 133 of the original 633 entries name classes the
  * current SDK no longer has and were dropped (they fall back to named
- * typedefs). Regenerate rather than hand-edit.
+ * typedefs), and the 5 `dart:web_sql` entries went in HG-8 (`PLN-013`): the
+ * library itself is gone from the SDK. `pnpm browser-types` is that check
+ * (HD-10); run it on every SDK bump, and correct entries rather than add
+ * unchecked ones.
  *
  * Entries are matched against checker-confirmed host identity
  * (`IRType.host`), never against written leaf names (`I-15`).
@@ -524,12 +527,5 @@ export const BROWSER_TYPES: Readonly<Record<string, Readonly<Record<string, stri
     WebGLTexture: "Texture",
     WebGLUniformLocation: "UniformLocation",
     WebGLVertexArrayObjectOES: "VertexArrayObject",
-  },
-  "dart:web_sql": {
-    Database: "SqlDatabase",
-    SQLError: "SqlError",
-    SQLResultSet: "SqlResultSet",
-    SQLResultSetRowList: "SqlResultSetRowList",
-    SQLTransaction: "SqlTransaction",
   },
 };

@@ -20,3 +20,4 @@ the limits live in decisions, and the procedure cites them.
 | Procedure | Used for | Who runs it | Decisions |
 |---|---|---|---|
 | [dart-analyze-single-file.md](dart-analyze-single-file.md) | Quick `dart analyze` of one generated file outside the gate | planner, implementer, helper | D-14, D-23 |
+| [release.md](release.md) | Publishing a version to npm and rolling one back | user (external steps), others prepare | D-18 |

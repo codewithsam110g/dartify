@@ -84,8 +84,18 @@ describe("Type Parser Snapshot Test", () => {
     const node = createTypeNode("(a: string) => number");
     expect(normalizeIRSnapshot(parseType(node))).toMatchSnapshot();
   });
-  test("Functions - Optional Parameter", () => {
+  test("Functions - Required Parameters", () => {
     const node = createTypeNode("(a: string, b: number) => void");
+    expect(normalizeIRSnapshot(parseType(node))).toMatchSnapshot();
+  });
+  // CA-23: the test of this name used to parse two required parameters.
+  test("Functions - Optional Parameter", () => {
+    const node = createTypeNode("(a: string, b?: number) => void");
+    const parsed = parseType(node) as { parameters?: { name: string; isOptional: boolean }[] };
+    expect(parsed.parameters?.map((parameter) => [parameter.name, parameter.isOptional])).toEqual([
+      ["a", false],
+      ["b", true],
+    ]);
     expect(normalizeIRSnapshot(parseType(node))).toMatchSnapshot();
   });
   test("Functions - Rest Parameter", () => {

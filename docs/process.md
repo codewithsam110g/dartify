@@ -102,7 +102,7 @@ P8. Coding style: strict TypeScript, two-space indentation, ESM imports, path al
 
 ## Data
 
-dartify handles no private data. `def_files/` (1,719 `.d.ts` files: h3, Leaflet, three.js, js_facade_gen fixtures,
+dartify handles no private data. `def_files/` (1,726 `.d.ts` files: h3, Leaflet, three.js, js_facade_gen fixtures,
 synthetic probes) is third-party or hand-written fixture data, tracked in git and not shipped to npm (`package.json`
 `files` is `dist` only). Generated output goes to the git-ignored `output/`. Never commit secrets, npm tokens or
 machine-local paths; outside-audit run artifacts stay in the git-ignored `/audit/`.
@@ -162,16 +162,17 @@ the amount of code it writes.
     && pnpm test:s5:fixture && pnpm test:dart && pnpm test:incremental && pnpm test:e2e && pnpm build
   ```
 
-  `test:dart` and `test:e2e` need a Dart SDK on `PATH` (the baseline is Dart 3.13). `pnpm test:stress` (1,719-file
-  corpus, ~2 min) runs once when a gate or milestone closes, not every round. CI (`.github/workflows/ci.yml`) runs
+  `test:dart` and `test:e2e` need a Dart SDK on `PATH` (the baseline is Dart 3.13). `pnpm test:stress` (1,726-file
+  corpus, ~4–5 min) runs once when a gate or milestone closes, not every round. CI (`.github/workflows/ci.yml`) runs
   `tsc`, `test`, `build`, `test:coverage`, `test:incremental`, `test:dart` and `test:e2e` on every push.
-- **Current gate counts** (re-measured at every milestone close; drift is a finding — `CA-21`; last measured after
-  HG-5 fix2): suite 826 passed /
-  22 skipped (`test/cli.test.ts` bundles the CLI into the git-ignored `output/` and spawns it, ~1 s; the skips are the
-  opt-in tiers, five of them the text-legality tests of the Dart gate); e2e 3/3; incremental 11/11; S2 2/2; S3 2/2; S4 54/54; S5 fixture
-  3/3; Dart gate 13/13; conformance 67/90 parity + 16 improved + 2 differ + 5 out of scope; h3 golden 63/63; stress
-  1,719/1,719 files (one run each; 727 empty outputs at the HG-5 fix1 count, are barrels and comment-only files). The
-  protected S3 input floor is 2,530 declarations. Coverage (v8, `output/coverage/`) ~90 % lines, no threshold.
+- **Current gate counts** (re-measured at every milestone close; drift is a finding — `CA-21`; last measured at HG-8
+  close, 2026-12-12): suite 855 passed /
+  25 skipped (`test/cli.test.ts` bundles the CLI into the git-ignored `output/` and spawns it, ~1 s; the skips are the
+  opt-in tiers run by their own commands: Dart gate 15, e2e 3, S2 2, S3 2, stress 1, the three.js watch sequence 1;
+  plus the unreadable-file test, which cannot run as root); e2e 3/3; incremental 17/17; S2 2/2; S3 2/2; S4 54/54; S5 fixture
+  3/3; Dart gate 15/15; conformance 67/90 parity + 16 improved + 2 differ + 5 out of scope; h3 golden 63/63; stress
+  1,726/1,726 files (one run each; 728 empty outputs, barrels and comment-only files). The
+  protected S3 input floor is 2,530 declarations. Coverage (v8, `output/coverage/`) ~93 % lines (92.7 %), 84 % branches, no threshold.
 - **Test tiers:** `simple` (sanity) · `smoke` (3 files, byte-exact snapshots) · `conformance` (90 js_facade_gen cases +
   the h3 golden, default suite) · `test:s2` (link corpus) · `test:s3` (declaration-fidelity census) · `test:s4`
   (semantic contract + backend behaviour) · `test:s5:fixture` (multi-file golden) · `test:dart` (analyzer + dart2js; its text-legality tests run in a second Dart package with its own `HOME`, see `def_files/synthetic/text/README.md`) ·

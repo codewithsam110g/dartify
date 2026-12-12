@@ -52,11 +52,12 @@ pnpm test                           # one-shot suite (test:run is the same)
 pnpm test:watch                     # watch mode
 pnpm test:ui                        # browser UI at localhost:51204/__vitest__/ (accepts CLI filters: `pnpm test:ui type`)
 pnpm test:update                    # accept snapshot changes (vitest run -u) — inspect Dart diffs first
-pnpm test:stress                    # opt-in full 1,654-file corpus, ~6–8 min (POSIX env syntax; see process.md for Windows)
+pnpm test:stress                    # opt-in full 1,726-file corpus, ~4–5 min (POSIX env syntax; see process.md for Windows)
 pnpm test:dart                      # dart analyze baseline + dart2js runtime probe (needs Dart)
 pnpm test:e2e                       # generated bindings run against real h3-js/three/leaflet (needs Dart)
 pnpm test:incremental               # watch-mode differential suite incl. three.js (~40 s)
 pnpm bench                          # watch rebuild latency, every build verified vs a cold one
+pnpm browser-types                  # check every platform-type registry entry against the installed Dart SDK (HD-10)
 pnpm test:s2                        # opt-in linker corpus gate
 pnpm test:s3                        # opt-in declaration-fidelity census
 pnpm test:s4                        # focused semantic + emitter-adapter gate
@@ -116,4 +117,6 @@ zero warnings; the only output is `dart:html`/`dart:svg` deprecation info.
   fixture elsewhere must be allow-listed or it silently never reaches CI (D-28).
 - **The conformance ledger and the analyzer baseline change only deliberately** (D-27): the conformance test fails
   both on a regression and when a non-parity case starts matching.
-- **`browserTypes.ts` is generated** — regenerate and re-validate, never hand-edit (D-22).
+- **`browserTypes.ts` is generated** — regenerate and re-validate, never hand-edit (D-22). Validate with
+  `pnpm browser-types` (HD-10; also part of `pnpm test:dart`); the original generator could not be reconstructed, so
+  an entry the validator rejects is removed with a finding (`PLN-013`).

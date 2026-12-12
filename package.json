@@ -18,6 +18,7 @@
     "graph": "tsx tools/graph.ts",
     "ir": "tsx tools/ir.ts",
     "bench": "tsx tools/bench.ts",
+    "browser-types": "tsx tools/browserTypes.ts",
     "build": "tsup src/cli.ts --format esm --target node22 --out-dir dist --clean",
     "test": "vitest run",
     "test:run": "vitest run",

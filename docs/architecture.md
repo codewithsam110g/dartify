@@ -84,7 +84,7 @@ libraries whose fingerprints changed; the contract is differential (D-16).
 - Generated output for h3, Leaflet, all 420 three.js libraries, the S5 fixture, synthetic/legacy fixtures and all 90
   conformance cases matches the exact analyzer census (D-14) — `pnpm test:dart`.
 - Generated bindings behave like the JavaScript library under dart2js (D-14) — runtime probe, `pnpm test:e2e`.
-- No `// ERROR emitting` markers or returned errors on the 1,719-file corpus (D-26) — `pnpm test:stress`.
+- No `// ERROR emitting` markers or returned errors on the 1,726-file corpus (D-26) — `pnpm test:stress`.
 - A TypeScript `Date` is the generated `JSDate`, never a `DateTime`; a class TypeScript cannot construct has no Dart constructor; an assertion function returns `void` (HD-24, HD-11, `CA-16`, `DAR-015`) — runtime probe and the negative consumer files in `def_files/synthetic/runtime/negative/`, run by `pnpm test:dart`.
 - A signature is written in the type-parameter environment it was declared in: defaults, inherited constructors and members, aliases, hoisted object types and `this` carry the real type arguments, so Dart rejects the calls TypeScript rejects (`DAR-009`, `DAR-010`, `DAR-011`, `DAR-021`, `CA-26`) — `test/decl/generic-environments.test.ts` and the consumer files in `def_files/synthetic/generics/`, run by `pnpm test:dart`.
 - h3 reproduces all 63 golden declarations (D-15) — `test/conformance/h3-golden.test.ts`.

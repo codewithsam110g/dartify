@@ -9,7 +9,9 @@
  * `setup.cjs` installs the library the way a browser page would (a global),
  * and compare stdout with `main.expected` — which `expected.cjs` computes by
  * calling the same JavaScript API directly, so the oracle never depends on
- * dartify.
+ * dartify. The suite runs `expected.cjs` too and requires it to print
+ * `main.expected` exactly (`CA-28`), so a stale committed file, or a library
+ * upgrade that changes the answers, fails here and not silently.
  */
 import { execFileSync } from "child_process";
 import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "fs";
@@ -70,8 +72,12 @@ describe.skipIf(!ENABLED)("end to end against the real libraries", () => {
           `require(${JSON.stringify(join(dir, "out.js"))});`,
         ].join("\n"),
       );
+      const expected = readFileSync(resolve(`test/e2e/${name}/main.expected`), "utf8");
+      // The oracle itself, against the installed library: it must still print the committed answers.
+      const oracle = run("node", [resolve(`test/e2e/${name}/expected.cjs`)], resolve("."));
+      expect(oracle, `${name}: expected.cjs against main.expected`).toBe(expected);
       const stdout = run("node", [join(dir, "run.cjs")], resolve("."));
-      expect(stdout).toBe(readFileSync(resolve(`test/e2e/${name}/main.expected`), "utf8"));
+      expect(stdout, `${name}: the Dart program against main.expected`).toBe(expected);
     }, 300_000);
   }
 });

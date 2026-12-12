@@ -54,8 +54,8 @@ done, a fresh, clean audit checks the fixes against [findings.md](findings.md).
 
 Agreed with the user on 2026-11-05 (D-30) and confirmed at the D3 2.3.0 upgrade on 2026-11-23: **every row of
 [findings.md](findings.md)** — the 48 distinct defects of the two release audits, their duplicates, `T-11` and the two
-`VFY` findings, plus the `PLN` defects found during the gate. Nothing is Deferred or Accepted. After HG-7 (2026-12-12), 56
-rows are fixed (HG-1 to HG-7 and `CA-33`) and 7 Open, all in brief HG-8. The risks and suggestions `RS-NN` in [../issues.md](../issues.md) are not register rows and
+`VFY` findings, plus the `PLN` defects found during the gate. Nothing is Deferred or Accepted. After HG-8 (2026-12-12), 64
+rows are fixed (HG-1 to HG-8 and `CA-33`) and none is Open. The risks and suggestions `RS-NN` in [../issues.md](../issues.md) are not register rows and
 not in the fix set; the planner proposes a triage of them to the user before the closing audit (fix before `1.0.0`,
 or record as a known limitation).
 
@@ -80,7 +80,7 @@ or record as a known limitation).
 | HG-5 | Text and URI legality | CA-32, CA-11, CA-12, DAR-013, T-11 | HD-26, HD-27 | Done 2026-11-23 — [brief](milestones/HG-5.md) (fix1: HD-26, PLN-006, PLN-007; fix2: HD-27, PLN-009) |
 | HG-6 | Name allocation | CA-04, CA-05, DAR-005, DAR-006, DAR-007, DAR-008, CA-25, PLN-005, PLN-008, PLN-010 | HD-28 (pending) | Done 2026-12-12 — [brief](milestones/HG-6.md) (also PLN-011, PLN-012) |
 | HG-7 | Watch state | CA-02, DAR-016, DAR-017, CA-15 | — | Done 2026-12-12 — [brief](milestones/HG-7.md) (CA-02 already fixed by HG-3 Phase B; proven here) |
-| HG-8 | Records, tests and docs; every documented number re-measured last | CA-21, CA-22, CA-23, CA-24, CA-27, CA-28, CA-29 | HD-09, HD-10 | Planned |
+| HG-8 | Records, tests and docs; every documented number re-measured last | CA-21, CA-22, CA-23, CA-24, CA-27, CA-28, CA-29 | HD-09, HD-10 | Done 2026-12-12 — [brief](milestones/HG-8.md) (also `PLN-013`, found by the HD-10 validator) |
 
 Duplicates (`CA-10`, `DAR-004`, `DAR-012`, `DAR-014`, `DAR-018`, `DAR-019`, `DAR-020`, `DAR-022`) close with their twin
 in the same brief. `CA-33` was fixed at D3 adoption. Briefs are written one at a time with `/d3-brief HG-N`.

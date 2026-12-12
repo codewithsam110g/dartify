@@ -32,6 +32,14 @@ fix on the branch it concerns.
    published. Merge it yourself, or tell me to.
 8. **Publishing.** Publishing to npm and pub.dev, tags and releases wait for your yes.
 
+10. **The `RS-NN` risks and suggestions** in [issues.md](issues.md) are outside the fix set; the process asks for a
+    triage before release. 22 are open (RS-13 was closed by HG-8's re-measurement). For each: fix before `1.0.0`, or
+    record as a known limitation in the README? Left for you to answer; nothing was changed for them.
+11. **The platform-type registry is hand-maintained.** D-22 says `browserTypes.ts` is generated from js_facade_gen's
+    table; that generator could not be reconstructed, so HG-8 added the validator HD-10 asks for and removed the five
+    `dart:web_sql` entries it rejected (`PLN-013`). Accept a validated hand-maintained table, or should the generator be
+    rebuilt from js_facade_gen's sources?
+
 ## v2
 
 9. **Order of v2 and publishing.** D-30 planned v2 after v1 is published; you asked for both now. v2 was started from

@@ -32,6 +32,42 @@ The drop-in replacement for the archived `js_facade_gen`, targeting
 - Assertion functions (`asserts x`, `asserts x is T`, `asserts this is T`)
   return `void`, not `bool` (`DAR-015`).
 
+### Upgrading from 0.5.0
+
+Regenerate the bindings; they are not edited by hand. What changes for code
+that calls them (`CA-24`; measured by generating the same inputs with
+`dart_bindgen@0.5.0` from npm and with this release):
+
+- **Inline object types are named by where they appear.** `AnonInterface$0`
+  becomes the alias that names it (`typedef CoordIJ = AnonInterface$0` is
+  now `class CoordIJ`) or, with no alias, a name built from its position,
+  such as `Anon_lib_make_overload_0_param_0_o`. Replace the `AnonInterface$N`
+  names in your code with the new ones.
+- **Interfaces are one class.** The `…Extension` that carried an
+  interface's or anonymous type's members is gone: the members are on the
+  class, and a property-bag interface has a named-parameter factory
+  (`Opts(name: …, size: …)`).
+- **Optional members and parameters are nullable** (`num? size`,
+  `String? tag`) under sound null safety.
+- **Variables are getters.** `external String VERSION;` is now
+  `external String get VERSION;`, with a setter only for `let`/`var`.
+- **Constructors.** The first overload is a generative constructor; each
+  further one is a named factory (`Point.overload2(…)`), where 0.5.0 emitted
+  two factories with the same name, which did not compile.
+- **Renamed instance overloads move to an extension** (`move_1`, `move_2`
+  on `PointExtension`); call sites keep their names. Static methods are
+  `static`.
+- **Enums** are an `abstract class` of `external static` getters, typed by
+  their values (`Object` for a mixed enum), not a class with an extension.
+- **Unions** that Dart cannot express are `dynamic` with a doc comment, or
+  the narrowest common type where one exists (`List<List<dynamic>>`).
+
+Rollback: `npm install dart_bindgen@0.5.0` restores the old generator; keep
+the generated files that went with it, since 0.5.0's output and 1.0.0's are
+not interchangeable at call sites. The release steps, including how a bad
+release is withdrawn, are in
+[`docs/procedures/release.md`](docs/procedures/release.md).
+
 ### Hardening (HG)
 
 - Dev toolchain: vitest, `@vitest/ui` and `@vitest/coverage-v8` 5.1.0 with
@@ -191,6 +227,18 @@ The drop-in replacement for the archived `js_facade_gen`, targeting
   watched (`CA-15`), and so is a file the program imports from outside
   the inputs' directory, `node_modules` aside. A module's `declare global` reaching files that never
   import it was already rebuilt since HG-3; HG-7 adds the tests (`CA-02`).
+- Platform types (HG-8): `Database`, `SqlResultSet`, `SqlResultSetRowList`,
+  `SqlTransaction` and `SqlError` no longer map to `dart:web_sql`, which the
+  Dart SDK removed; they become ordinary references like any other
+  unmapped name (`PLN-013`). `pnpm browser-types` checks every registry
+  entry against the installed SDK, and `pnpm test:dart` runs it (HD-10,
+  `CA-29`).
+- Tests (HG-8): `pnpm test:e2e` runs each Node oracle and requires its
+  output to equal the Dart program's expected output (`CA-28`); regression
+  tests for `this:` parameters, abstract-class constructors and the
+  `NATIVE_NAME_CONFLICT` diagnostic, and the optional-parameter type test
+  now has an optional parameter (`CA-23`). The finding registry no longer
+  uses one ID twice and maps deleted locations to current files (`CA-22`).
 
 ### package:js backend (S5)
 
@@ -234,8 +282,13 @@ The drop-in replacement for the archived `js_facade_gen`, targeting
 
 - `dart_bindgen -w` rebuilds on change through `WatchSession`, which caches
   per file, per top-level statement and per declaration fingerprint and writes
-  only changed libraries. Rebuilds: h3 ~35 ms, Leaflet ≤ 94 ms, three.js
-  ~53 ms (420 libraries; cold build 4.2 s → ~2.3 s).
+  only changed libraries. Measured by `pnpm bench` (three runs, HD-09,
+  `CA-27`): an edit to a file few others import rebuilds in 27–35 ms (h3),
+  100–109 ms (Leaflet) and 67–72 ms (three.js, 421 libraries); an edit to a
+  file many others import rebuilds in 56–61 ms (Leaflet's `geojson.d.ts`) and
+  0.55–0.73 s (three.js `Vector3.d.ts`, where rendering the dependent
+  libraries dominates). Cold builds: h3 0.34–0.41 s, Leaflet 0.39–0.49 s,
+  three.js 2.2–2.3 s.
 - `pnpm test:incremental` and `pnpm bench` compare every incremental build
   byte for byte with a cold compilation (declaration merging, re-exports,
   inheritance, generics, `typeof`, added/removed files, structural shapes).

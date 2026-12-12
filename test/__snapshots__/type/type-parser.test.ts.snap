@@ -218,7 +218,7 @@ exports[`Type Parser Snapshot Test > Functions - Optional Parameter 1`] = `
     "line": 1,
   },
   "name": "function",
-  "originalText": "(a: string, b: number) => void",
+  "originalText": "(a: string, b?: number) => void",
   "parameters": [
     {
       "isOptional": false,
@@ -242,7 +242,7 @@ exports[`Type Parser Snapshot Test > Functions - Optional Parameter 1`] = `
       },
     },
     {
-      "isOptional": false,
+      "isOptional": true,
       "isRest": false,
       "loc": {
         "column": 28,
@@ -254,7 +254,7 @@ exports[`Type Parser Snapshot Test > Functions - Optional Parameter 1`] = `
         "isNullable": false,
         "kind": "number",
         "loc": {
-          "column": 31,
+          "column": 32,
           "file": "<virtual>",
           "line": 1,
         },
@@ -267,7 +267,7 @@ exports[`Type Parser Snapshot Test > Functions - Optional Parameter 1`] = `
     "isNullable": false,
     "kind": "void",
     "loc": {
-      "column": 42,
+      "column": 43,
       "file": "<virtual>",
       "line": 1,
     },
@@ -371,6 +371,76 @@ exports[`Type Parser Snapshot Test > Functions - Params: 1, return 1`] = `
     },
     "name": "number",
     "originalText": "number",
+  },
+  "typeParams": [],
+}
+`;
+
+exports[`Type Parser Snapshot Test > Functions - Required Parameters 1`] = `
+{
+  "isNullable": false,
+  "kind": "function",
+  "loc": {
+    "column": 16,
+    "file": "<virtual>",
+    "line": 1,
+  },
+  "name": "function",
+  "originalText": "(a: string, b: number) => void",
+  "parameters": [
+    {
+      "isOptional": false,
+      "isRest": false,
+      "loc": {
+        "column": 17,
+        "file": "<virtual>",
+        "line": 1,
+      },
+      "name": "a",
+      "type": {
+        "isNullable": false,
+        "kind": "string",
+        "loc": {
+          "column": 20,
+          "file": "<virtual>",
+          "line": 1,
+        },
+        "name": "string",
+        "originalText": "string",
+      },
+    },
+    {
+      "isOptional": false,
+      "isRest": false,
+      "loc": {
+        "column": 28,
+        "file": "<virtual>",
+        "line": 1,
+      },
+      "name": "b",
+      "type": {
+        "isNullable": false,
+        "kind": "number",
+        "loc": {
+          "column": 31,
+          "file": "<virtual>",
+          "line": 1,
+        },
+        "name": "number",
+        "originalText": "number",
+      },
+    },
+  ],
+  "returnType": {
+    "isNullable": false,
+    "kind": "void",
+    "loc": {
+      "column": 42,
+      "file": "<virtual>",
+      "line": 1,
+    },
+    "name": "void",
+    "originalText": "void",
   },
   "typeParams": [],
 }

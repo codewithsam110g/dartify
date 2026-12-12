@@ -1,5 +1,7 @@
 # 08 — Dead Code & Legacy
 
+> **Locations (CA-22, HG-8).** `Where` columns record the location when the finding was made. `src/engine/emitter/old/` was deleted in S5 (`E-11b`); `Backend` (`src/engine/emitter/backend.ts`) is the seam and `src/engine/emitter/packagejs/` holds the current code. Mapping: `old/class.ts`, `old/interface.ts`, `old/enum.ts`, `old/function.ts`, `old/variable.ts` → `packagejs/declarations.ts`; `old/type/emit.ts` and `old/type/*` → `packagejs/types.ts`; library assembly → `packagejs/library.ts` and `packagejs/program.ts`.
+
 Covers `src/engine/passes/**`, `src/engine/transformers/**`, `src/legacy/**`,
 `src/log.ts`.
 

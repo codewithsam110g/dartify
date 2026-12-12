@@ -34,7 +34,7 @@ Measured on this repository's corpora (Dart SDK 3.13, `package:js` 0.6.7):
 | three.js (`Three.Core.d.ts`, 420 libraries) | 0 errors, 0 warnings (was 8,342 errors) |
 | js_facade_gen reference cases (90) | **67 parity, 16 deliberately improved, 2 differ, 5 out of scope** — all analyzer-clean |
 | dart2js runtime probe | overloads, rest arguments, named constructors, extension renames, index operators, anonymous factories, promises, the JavaScript `Date` both ways (local and UTC), assertion functions, classes TypeScript cannot construct |
-| 1,719-file stress corpus | no throws, no returned errors, no emission-error markers |
+| 1,726-file stress corpus | no throws, no returned errors, no emission-error markers |
 
 The only analyzer output on these sets is the expected `dart:html`
 deprecation info.
@@ -156,7 +156,7 @@ dart_bindgen -d "path/to/my-lib.d.ts" -lv
 # Print one library to stdout (js_facade_gen's basic usage)
 dart_bindgen path/to/my-lib.d.ts
 
-# Keep bindings current while you edit; rebuilds take tens of milliseconds
+# Keep bindings current while you edit; most rebuilds take under 0.1 s (see below)
 dart_bindgen -d "types/**/*.d.ts" -o ./generated --watch
 
 # A module library loaded as a <script> global (three.js exposes THREE)
@@ -373,7 +373,11 @@ understand.
   `-lv` itemizes them).
 - **Watch mode reports the same things** on the first build and on every
   rebuild: syntax errors (nothing is written while one stands), warnings, the
-  link summary and, with `-lv`, the detailed records.
+  link summary and, with `-lv`, the detailed records. Each rebuild writes the
+  same files a cold run would (`pnpm test:incremental`, `pnpm bench`). An edit
+  to a file few others import rebuilds in about 30–110 ms on the bundled
+  corpora; an edit to a file most of three.js imports (`Vector3.d.ts`) takes
+  about 0.5–0.7 s, against 2.2–2.3 s for a cold build (`pnpm bench`, HD-09).
 
 ### Coming from js_facade_gen
 
@@ -426,7 +430,8 @@ pnpm test:dart            # dart analyze baseline + dart2js runtime probe (needs
 pnpm test:e2e             # generated bindings run against real h3-js, three and leaflet (needs Dart)
 pnpm test:incremental     # watch mode must equal a cold build after every scripted edit
 pnpm bench                # watch rebuild latency per corpus, each build verified
-pnpm test:stress          # the full 1,719-file corpus (opt-in, minutes)
+pnpm browser-types        # platform-type registry checked against the installed Dart SDK
+pnpm test:stress          # the full 1,726-file corpus (opt-in, minutes)
 pnpm exec tsc --noEmit
 pnpm build
 ```

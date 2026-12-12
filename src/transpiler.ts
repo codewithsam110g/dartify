@@ -33,6 +33,7 @@ import {
 } from "./resolution/types";
 import {
   createDeclarationResolutionHost,
+  DeclarationResolutionHost,
   ModuleFallbackAmbiguity,
 } from "./resolution/moduleHost";
 
@@ -514,6 +515,7 @@ export class ResolutionRun {
    */
   public readonly stdlibFiles = new Set<string>();
   private readonly moduleFallbacks: ModuleFallbackResolution[] = [];
+  private resolutionHost: DeclarationResolutionHost | undefined;
   private readonly moduleFallbackAmbiguities: ModuleFallbackAmbiguity[] = [];
 
   constructor(
@@ -538,16 +540,25 @@ export class ResolutionRun {
           skipLibCheck: true,
           noEmit: true,
         },
-        resolutionHost: createDeclarationResolutionHost(
+        resolutionHost: (this.resolutionHost = createDeclarationResolutionHost(
           files.map((file) => toForwardSlash(resolve(file))),
           {
             resolved: (fallback) => this.moduleFallbacks.push(fallback),
             ambiguous: (ambiguity) =>
               this.moduleFallbackAmbiguities.push(ambiguity),
           },
-        ),
+        )),
       });
     }
+  }
+
+  /**
+   * Forgets every module lookup, found or not, so the next resolution looks
+   * at the file system again: a watch session calls it when files were
+   * created or deleted (DAR-016).
+   */
+  public invalidateResolutions(): void {
+    this.resolutionHost?.invalidate();
   }
 
   /**

@@ -53,18 +53,29 @@ function explicitInputCandidates(
 }
 
 /** Bundler resolution with a conservative declaration-file fallback. */
+/**
+ * A resolution host factory whose resolution cache can be cleared: a long-lived
+ * project (watch mode) must look again for a module once files have been
+ * created or deleted, because the cache keeps failed lookups too (DAR-016).
+ */
+export interface DeclarationResolutionHost extends ResolutionHostFactory {
+  invalidate(): void;
+}
+
 export function createDeclarationResolutionHost(
   explicitFiles: readonly string[],
   callbacks: FallbackCallbacks,
-): ResolutionHostFactory {
+): DeclarationResolutionHost {
   const explicitInputs = [...new Set(explicitFiles.map(normalize))].sort();
+  const caches: ts.ModuleResolutionCache[] = [];
 
-  return (moduleResolutionHost, getCompilerOptions) => {
+  const factory: ResolutionHostFactory = (moduleResolutionHost, getCompilerOptions) => {
     const cache = ts.createModuleResolutionCache(
       moduleResolutionHost.getCurrentDirectory?.() ?? process.cwd(),
       (fileName) => fileName,
       getCompilerOptions(),
     );
+    caches.push(cache);
 
     return {
       resolveModuleNames(moduleNames, containingFile) {
@@ -109,4 +120,7 @@ export function createDeclarationResolutionHost(
       },
     };
   };
+  return Object.assign(factory, {
+    invalidate: () => caches.forEach((cache) => cache.clear()),
+  });
 }

@@ -182,6 +182,15 @@ The drop-in replacement for the archived `js_facade_gen`, targeting
   their literal types to one class: a scope path that does not decode back
   to one scope gets a hash suffix (`Anon_A_property_0_x$6dc77b8d`)
   (`CA-25`). Output for names already unique does not change.
+- Watch mode (HG-7): a file an input imports that did not exist when the
+  watch started is picked up when it is created, and its deletion no longer
+  breaks the next rebuild (`DAR-016`); a program that goes from one emitted
+  library to several (an empty barrel getting its first declaration) moves
+  shared support exactly as a cold build does (`DAR-017`); inputs in
+  sibling directories that share a name prefix (`types`, `types2`) are all
+  watched (`CA-15`), and so is a file the program imports from outside
+  the inputs' directory, `node_modules` aside. A module's `declare global` reaching files that never
+  import it was already rebuilt since HG-3; HG-7 adds the tests (`CA-02`).
 
 ### package:js backend (S5)
 

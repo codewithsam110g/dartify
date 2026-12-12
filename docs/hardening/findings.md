@@ -19,7 +19,7 @@ each row.
 |----|---------|----------|---------|-------|----------|-------|--------|
 
 | `CA-01` | TypeScript `Date` is bound as Dart `DateTime`, which silently produces wrong values under dart2js | high | Agree | R | HD-02, HD-24 | HG-4 | Fixed (HG-4) |
-| `CA-02` | Watch mode diverges from a cold build when a module file's `declare global` declarations change | medium | Agree | R | — | HG-7 | Open |
+| `CA-02` | Watch mode diverges from a cold build when a module file's `declare global` declarations change | medium | Agree | R | — | HG-7 | Fixed (HG-3 Phase B; verified HG-7) |
 | `CA-03` | Barrel re-exports are silently lost or renamed: import-then-export, `export * as ns`, and `export { A as B }` | medium | Agree | R | HD-18, HD-19 | HG-3 | Fixed (HG-3) |
 | `CA-04` | Members named like dart:core `Object` members produce analyzer errors (INVALID_OVERRIDE) | medium | Agree | R | HD-28 (pending) | HG-6 | Fixed (HG-6) |
 | `CA-05` | A member that shares its enclosing type's name produces analyzer errors | low | Agree | R | HD-28 (pending) | HG-6 | Fixed (HG-6) |
@@ -32,7 +32,7 @@ each row.
 | `CA-12` | Private-use characters in source text are interpreted as backend placeholder tokens | low | Agree | A | — | HG-5 | Fixed (HG-5) |
 | `CA-13` | Link report memoisation misreports symbols inside a reference cycle | low→medium | Agree | R | — | HG-2 | Fixed (HG-2) |
 | `CA-14` | `.d.mts` / `.d.cts` inputs are silently dropped | low | Agree | R | HD-04 | HG-2 | Fixed (HG-2) |
-| `CA-15` | Watch mode computes its root directory by string prefix, not by path segment | low→medium | Agree | R | — | HG-7 | Open |
+| `CA-15` | Watch mode computes its root directory by string prefix, not by path segment | low→medium | Agree | R | — | HG-7 | Fixed (HG-7) |
 | `CA-16` | A class whose constructors are all private/protected gets Dart's implicit public constructor | low→medium | Agree | R | — | HG-4 | Fixed (HG-4) |
 | `CA-17` | CI installs Dart `stable` while the analyzer baseline is an exact census for Dart 3.13 | low | Qualified | T | HD-08 | HG-1 | Fixed (HG-1) |
 | `CA-18` | CI hardening: actions pinned to mutable tags and no explicit `permissions:` | low | Agree | T | — | HG-1 | Fixed (HG-1) |
@@ -66,8 +66,8 @@ each row.
 | `DAR-013` | Quoted member names keep TypeScript escape text instead of the decoded key | medium | Agree | R | — | HG-5 | Fixed (HG-5) |
 | `DAR-014` | Sibling Dart imports embed raw filenames as unescaped URIs | medium | Duplicate | M | — | HG-5 | Duplicate of CA-11 (union: adds `#`); fixed (HG-5) |
 | `DAR-015` | Assertion signatures are emitted as boolean-returning functions | medium | Agree | R | — | HG-4 | Fixed (HG-4) |
-| `DAR-016` | Watch cannot recover when a previously missing imported file is created | medium | Agree | R | — | HG-7 | Open |
-| `DAR-017` | Watch misses the transition from one emitted library to shared support | medium | Agree | R | — | HG-7 | Open |
+| `DAR-016` | Watch cannot recover when a previously missing imported file is created | medium | Agree | R | — | HG-7 | Fixed (HG-7) |
+| `DAR-017` | Watch misses the transition from one emitted library to shared support | medium | Agree | R | — | HG-7 | Fixed (HG-7) |
 | `DAR-018` | CLI watch chooses a common root by textual prefix | medium | Duplicate | R | — | HG-7 | Duplicate of CA-15 |
 | `DAR-019` | Linker caches successful members of cycles before discovering a missing dependency | medium | Duplicate | R | — | HG-2 | Duplicate of CA-13; fixed (HG-2) |
 | `DAR-020` | Private-only constructors leave a public implicit Dart constructor | medium | Duplicate | R | — | HG-4 | Duplicate of CA-16; fixed (HG-4) |
@@ -90,4 +90,4 @@ each row.
 | `PLN-011` | `pnpm test:dart`'s negative-consumer test crashes the Dart 3.13.7 analysis server on Linux: it reuses the shared analyzer cache of the hostile-text run (`a#b.dart`), the case RS-23 isolated for the positive run only; found in HG-6, present at baseline (12/13) | low | Agree | R | — | HG-6 | Fixed (HG-6) |
 | `PLN-012` | A JavaScript method named `call` binds as an instance member `call` on a `@JS` class: it analyzes clean, but dart2js compiles a call of it as `call$N` and it throws at run time; found in HG-6's runtime probe, present at baseline | medium | Agree | R | HD-28 (pending) | HG-6 | Fixed (HG-6) |
 
-**Counts:** 71 rows = 48 distinct defects (3 high, 26 medium, 19 low) + 8 duplicates + `T-11` + 2 VFY + 12 PLN. Open: 11 · Fixed: 52 (`CA-33`; HG-1: `CA-17`–`CA-20`, `VFY-001`, `VFY-002`; HG-2: `CA-08`, `CA-09`, `CA-13`, `CA-14`, `CA-30`, `DAR-001`, `DAR-002`, `DAR-023`; HG-3: `DAR-003`, `CA-03`, `CA-06`, `CA-07`; HG-4: `CA-01`, `CA-16`, `CA-26`, `CA-31`, `DAR-009`, `DAR-010`, `DAR-011`, `DAR-015`, `DAR-021`, `PLN-001`–`PLN-004`; HG-5: `CA-32`, `CA-11`, `CA-12`, `DAR-013`, `T-11`, `PLN-006`, `PLN-007`, `PLN-009`; HG-6: `CA-04`, `CA-05`, `CA-25`, `DAR-005`–`DAR-008`, `PLN-005`, `PLN-008`, `PLN-010`–`PLN-012`) · Duplicate: 8 (`CA-10` and seven `DAR`); each duplicate closes with its twin. (Until HG-4 this line said 31 Open where 32 rows were Open; corrected 2026-11-23.)
+**Counts:** 71 rows = 48 distinct defects (3 high, 26 medium, 19 low) + 8 duplicates + `T-11` + 2 VFY + 12 PLN. Open: 7 · Fixed: 56 (`CA-33`; HG-1: `CA-17`–`CA-20`, `VFY-001`, `VFY-002`; HG-2: `CA-08`, `CA-09`, `CA-13`, `CA-14`, `CA-30`, `DAR-001`, `DAR-002`, `DAR-023`; HG-3: `DAR-003`, `CA-03`, `CA-06`, `CA-07`; HG-4: `CA-01`, `CA-16`, `CA-26`, `CA-31`, `DAR-009`, `DAR-010`, `DAR-011`, `DAR-015`, `DAR-021`, `PLN-001`–`PLN-004`; HG-5: `CA-32`, `CA-11`, `CA-12`, `DAR-013`, `T-11`, `PLN-006`, `PLN-007`, `PLN-009`; HG-6: `CA-04`, `CA-05`, `CA-25`, `DAR-005`–`DAR-008`, `PLN-005`, `PLN-008`, `PLN-010`–`PLN-012`; HG-7: `CA-02` (fixed by HG-3 Phase B, proven by HG-7 tests), `CA-15`, `DAR-016`, `DAR-017`) · Duplicate: 8 (`CA-10` and seven `DAR`); each duplicate closes with its twin. (Until HG-4 this line said 31 Open where 32 rows were Open; corrected 2026-11-23.)

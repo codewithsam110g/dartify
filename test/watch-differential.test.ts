@@ -397,11 +397,11 @@ describe("watch mode equals a cold compilation after every edit", () => {
 
   test("export-list edits, dart:js_interop output, with a root", async () => {
     await runExportEdits("Root", "js_interop");
-  }, 120_000);
+  }, timeout(120_000));
 
   test("export-list edits, dart:js_interop output, without a root", async () => {
     await runExportEdits(undefined, "js_interop");
-  }, 120_000);
+  }, timeout(120_000));
 
   /**
    * Global declarations merged across files (HD-06): the owner is the first

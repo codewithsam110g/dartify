@@ -1,9 +1,10 @@
 # Repository Guidelines
 
-`dartify` (published as `dart_bindgen`) converts TypeScript `.d.ts` files into Dart `package:js` bindings. Its live
+`dartify` (published as `dart_bindgen`) converts TypeScript `.d.ts` files into Dart JS-interop bindings
+(`package:js` by default, or `dart:js_interop` + `package:web` with `--target js_interop`). Its live
 pipeline is `src/cli.ts` → `src/transpiler.ts` → symbol generation, semantic linking and emission in
-`src/engine/phase/`; the `package:js` backend lives in `src/engine/emitter/packagejs/` behind the `Backend` seam in
-`src/engine/emitter/backend.ts`.
+`src/engine/phase/`; the `package:js` backend (`src/engine/emitter/packagejs/`) and the `js_interop` backend
+(`src/engine/emitter/jsinterop/`) sit behind the `Backend` seam in `src/engine/emitter/backend.ts`.
 
 ## Source of truth
 
@@ -39,5 +40,5 @@ This repository follows **D3** (docs-driven development). `docs/` is authoritati
   (D-29).
 - Never silently degrade unsupported types: preserve their source and use named, documented aliases (D-09, D-10).
 - Generated output must pass `pnpm test:dart` at the exact baseline (D-14); `pnpm exec tsc --noEmit` stays at 0 errors.
-- The next release is `1.0.0`; intermediate 0.x releases and a primary `dart:js_interop` backend are out of scope
-  (D-05, D-07).
+- `1.0.0` ships `package:js` as the default (D-05, D-07); `1.1.0` adds `--target js_interop` (`dart:js_interop` +
+  `package:web`) while holding default `package:js` output at `1.0.0` parity (D-06, D-34–D-36).

@@ -1,6 +1,6 @@
 # Audit request: dartify at `62f9beb`
 
-*Written by `/d3-audit request` into `/audit/03-release-62f9beb/00_REQUEST.md` (git-ignored). Because Codex is offline and Claude hit quota mid-run, this independent release-level audit is run by a fresh Gemini 4 Neon (`xhigh`) session (`role: "review"`), with zero shared planner context. Read-only on the repository: write audit documents and any reproducer artifacts ONLY inside `audit/03-release-62f9beb/`.*
+*Written by `/d3-audit request` into `/audit/03-release-62f9beb/00_REQUEST.md` (git-ignored). Run as an independent fresh read-only review session with zero shared planner context. Read-only on the repository: write audit documents and any reproducer artifacts ONLY inside `audit/03-release-62f9beb/`.*
 
 ## What to audit
 
@@ -43,4 +43,4 @@
 ## The user's request (verbatim, 2026-12-13)
 
 > ask all the open questions so we will wire those along with the v1 and v2 final fixes then a final release level audit and 1 fix round with if needed couple issues as noticed but defer fixing under newer audit d3 guidelines and then i will see some of the packages and working in action and then release etc?(some where we will also a perf+profile testing too)
-> everything default and one change is audit will be done by either claude or gemini models as codex is offline as of now till further notice
+> everything default; run the independent audit in a fresh review session.

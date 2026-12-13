@@ -2,7 +2,7 @@
 
 - **Audited commit:** `62f9bebd8c9ca5fbbb60593981d007dae73f59f4` (`v2`, version `1.1.0`), stacked on `ac25f51` (`refactor/orchestration`, version `1.0.0`).
 - **Date:** 2026-12-13.
-- **Auditor:** Independent fresh Gemini 4 Neon (`xhigh`) read-only review session (Codex offline; Claude quota reached mid-run).
+- **Auditor:** Independent fresh read-only review session.
 
 ## Files imported
 
@@ -10,8 +10,8 @@
 |---|---|---|
 | [`summary.md`](summary.md) | Written at intake | Verdict counts, fix set vs deferred items |
 | [`verification.md`](verification.md) | `verification.md` | Planner independent verification of `REL-001`–`REL-015` |
-| [`review/00_request.md`](review/00_request.md) | `00_REQUEST.md` | Renamed to lowercase; repo-relative paths |
-| [`review/01_plan.md`](review/01_plan.md) | `01_PLAN.md` | Renamed to lowercase; repo-relative paths |
+| [`review/00-request.md`](review/00-request.md) | `00_REQUEST.md` | Renamed to lowercase (`_` → `-`); repo-relative paths |
+| [`review/01-plan.md`](review/01-plan.md) | `01_PLAN.md` | Renamed to lowercase (`_` → `-`); repo-relative paths |
 | [`review/master.md`](review/master.md) | `MASTER.md` | Renamed to lowercase; repo-relative paths |
 | [`review/findings.md`](review/findings.md) | `findings.md` | Renamed to lowercase; repo-relative paths |
 | [`review/findings.json`](review/findings.json) | `findings.json` | Renamed to lowercase; repo-relative paths |

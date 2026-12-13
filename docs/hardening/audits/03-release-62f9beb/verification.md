@@ -2,7 +2,7 @@
 
 - **Audited commit:** `62f9bebd8c9ca5fbbb60593981d007dae73f59f4` (`v2`, `1.1.0`), stacked on `ac25f51` (`refactor/orchestration`, `1.0.0`).
 - **Verified on:** 2026-12-13 (planner independent verification at `62f9beb`).
-- **Method and limits:** Every finding (`REL-001`–`REL-015`) was checked directly against the cited source lines at `62f9beb`. For `REL-001`, the Wasm injection & backslash reproducer (`repro/gemini-repro/run_wasm_injection.ts`) was re-executed live under Dart `3.13.5` and Node `v24.22.1`. The remaining reproducers (`run_audit_repros*.ts`, `parity_verify/`) were verified statically against the exact source mechanisms they exercise; full `pnpm test:stress` and `pnpm real-packages` will be re-run after the fix round.
+- **Method and limits:** Every finding (`REL-001`–`REL-015`) was checked directly against the cited source lines at `62f9beb`. For `REL-001`, the Wasm injection & backslash reproducer (`repro/run_wasm_injection.ts`) was re-executed live under Dart `3.13.5` and Node `v24.22.1`. The remaining reproducers (`run_audit_repros*.ts`, `parity_verify/`) were verified statically against the exact source mechanisms they exercise; full `pnpm test:stress` and `pnpm real-packages` will be re-run after the fix round.
 
 ## Verdict Summary
 

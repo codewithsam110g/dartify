@@ -26,7 +26,7 @@ The `js_interop` backend assumes any key accepted by `packagejs`'s `isInstanceKe
 - `test/dart/jsinterop-gate.test.ts:214-218` only runs `dart compile wasm` on an empty `void main() {}` (dead-code elimination strips unused trampolines and `.mjs` is never loaded or executed), and lines `283-290` run only `dart compile js` on `hostile` / `hostile_root`.
 
 ### Runtime Evidence
-Reproduced with `audit/03-release-62f9beb/repro/gemini-repro/run_wasm_injection.ts` (`dart analyze`, `dart compile js`, `dart compile wasm`, Node `v24.22.1`, Dart `3.13.5`):
+Reproduced with `audit/03-release-62f9beb/repro/run_wasm_injection.ts` (`dart analyze`, `dart compile js`, `dart compile wasm`, Node `v24.22.1`, Dart `3.13.5`):
 
 1. **Ordinary keys `"don't"`, `"back\\slash"`, `"line\nbreak"`:**
    - Emits `@JS("don't")`, `@JS("back\\slash")`, `@JS("line\nbreak")`.
@@ -137,7 +137,7 @@ Commit `62f9beb` added a `shapeKeys()` pre-filter in `structuralConformances()` 
 - `src/engine/emitter/packagejs/declarations.ts:1095`: `const own = provided.get(key);` looks up a `dartName` in a `jsName`-keyed map. (Note: `src/engine/emitter/jsinterop/declarations.ts:1091-1099` used `jsName` and does not have this key mismatch.)
 
 ### Runtime Evidence
-Independently verified by extracting clean `ac25f51` (`1.0.0`) and `bc38f80` (`1.1.0` pre-perf) via `git archive` and diffing `package:js` output against `62f9beb` (`HEAD`) (`audit/03-release-62f9beb/repro/gemini-repro/parity_verify/`):
+Independently verified by extracting clean `ac25f51` (`1.0.0`) and `bc38f80` (`1.1.0` pre-perf) via `git archive` and diffing `package:js` output against `62f9beb` (`HEAD`) (`audit/03-release-62f9beb/repro/parity_verify/`):
 
 - **`ac25f51` vs `bc38f80`:** **100% byte-identical** on `shape.d.ts`, `def_files/lib.dom/lib.dom.d.ts`, `def_files/typescript/typescript.d.ts`, and `GTAOShader.d.ts`.
 - **`bc38f80` vs `62f9beb`:**

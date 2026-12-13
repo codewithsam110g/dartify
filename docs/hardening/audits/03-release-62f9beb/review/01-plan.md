@@ -3,7 +3,7 @@
 - **Audited commit:** `62f9bebd8c9ca5fbbb60593981d007dae73f59f4` (branch `v2`, version `1.1.0`, stacked directly on `refactor/orchestration` at `ac25f517ad4c527cd89e6cb635e5c5c07e27575e`, version `1.0.0`).
 - **Baseline comparison commits:** `3cfb9df` (pre-HG-6 checkpoint), `ac25f51` (`1.0.0`), `bc38f80` (`1.1.0` pre-perf).
 - **Environment:** macOS arm64, Node `v24.22.1`, Dart SDK `3.13.5` (CI pins `3.13.7`), `package:web` `1.1.2`, `package:js` `0.6.7`.
-- **Mode:** Strictly read-only on tracked files, git state, PRs, and remotes. All reproducer scripts, Dart packages, and extracted snapshots were written solely under `audit/03-release-62f9beb/repro/gemini-repro/`. Prior artifacts left under `audit/03-release-62f9beb/repro/` were treated skeptically; every finding and parity diff cited in this report was independently reproduced from scratch.
+- **Mode:** Strictly read-only on tracked files, git state, PRs, and remotes. All reproducer scripts, Dart packages, and extracted snapshots were written solely under `audit/03-release-62f9beb/repro/`. Prior artifacts left under `audit/03-release-62f9beb/repro/` were treated skeptically; every finding and parity diff cited in this report was independently reproduced from scratch.
 
 ---
 
@@ -52,7 +52,7 @@ Every suspected issue was tested to falsify it before entering `findings.md`. Th
 
 ## 4. Reproducer Artifacts Index
 
-All independent audit scripts and logs live under `audit/03-release-62f9beb/repro/gemini-repro/`:
+All independent audit scripts and logs live under `audit/03-release-62f9beb/repro/`:
 
 - `run_audit_repros.ts` → `results.txt` (CAND-01 through CAND-11)
 - `run_audit_repros_part2.ts` → `results_part2.txt` (Wasm `.mjs` checks, `BROWSER_TYPES \ WEB_TYPES`, token-prefixed `declareTopLevel`, overloaded `_helper` barrel collision, 2-hop watch divergence)

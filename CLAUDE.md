@@ -13,9 +13,9 @@ log. `docs/README.md` is the index (reference data, corpora). Refer to decisions
 one instead. `D-01`–`D-07` and `I-01`–`I-15` also exist as pre-D3 **finding** IDs in
 `docs/hardening/stage-register/`; outside it a bare `D-NN` / `I-NN` is a decision / issue (D-17).
 
-**Where things stand:** S0–S6, HG-1–HG-8, and the `dart:js_interop` backend (`--target js_interop`, `D-34`–`D-36`) are
-implemented on their branches (`refactor/orchestration` for `1.0.0`, `v2` for `1.1.0`). Next: perf/profile pass,
-final release-level audit, hands-on verification, and release. Status: `docs/roadmap.md`; register:
+**Where things stand:** S0–S6, HG-1–HG-8, the `dart:js_interop` backend (`--target js_interop`, `D-34`–`D-36`), the
+perf/profile pass, and release audit `03-release-62f9beb` + fix round are complete on their branches
+(`refactor/orchestration` for `1.0.0`, `v2` for `1.1.0`). Status: `docs/roadmap.md`; register:
 `docs/hardening/findings.md`. Do not re-derive findings from scratch; a new defect gets a new ID in the register, not
 only a mention in chat.
 
@@ -52,7 +52,7 @@ pnpm test                           # one-shot suite (test:run is the same)
 pnpm test:watch                     # watch mode
 pnpm test:ui                        # browser UI at localhost:51204/__vitest__/ (accepts CLI filters: `pnpm test:ui type`)
 pnpm test:update                    # accept snapshot changes (vitest run -u) — inspect Dart diffs first
-pnpm test:stress                    # opt-in full 1,726-file corpus, ~4–5 min (POSIX env syntax; see process.md for Windows)
+pnpm test:stress                    # opt-in full 1,729-file corpus, ~2 min (POSIX env syntax; see process.md for Windows)
 pnpm test:dart                      # dart analyze + dart2js + dart2wasm probes, both targets (needs Dart)
 pnpm test:dart:jsinterop            # dart:js_interop Dart gate alone (needs Dart)
 pnpm test:e2e                       # generated bindings run against real h3-js/three/leaflet, both targets (needs Dart)

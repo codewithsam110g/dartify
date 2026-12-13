@@ -36,7 +36,7 @@ Measured on this repository's corpora (Dart SDK 3.13, `package:js` 0.6.7):
 | three.js (`Three.Core.d.ts`, 420 libraries) | 0 errors, 0 warnings (was 8,342 errors) |
 | js_facade_gen reference cases (90) | **67 parity, 16 deliberately improved, 2 differ, 5 out of scope** — all analyzer-clean |
 | dart2js runtime probe | overloads, rest arguments, named constructors, extension renames, index operators, anonymous factories, promises, the JavaScript `Date` both ways (local and UTC), assertion functions, classes TypeScript cannot construct |
-| 1,726-file stress corpus | no throws, no returned errors, no emission-error markers |
+| 1,729-file stress corpus | no throws, no returned errors, no emission-error markers |
 
 The only analyzer output on these sets is the expected `dart:html`
 deprecation info.
@@ -403,7 +403,7 @@ external JSPromise<JSArray<JSDate>> when(JSDate d);
 | unions, `unknown`, `any` | named typedef for `dynamic` | named typedef for `JSAny?` |
 | generic `<T>` | `<T>` | `<T extends JSAny?>`; type arguments are `JSString`, `JSNumber`, … |
 | `Date` | `JSDate` class | `JSDate` extension type, same conversions |
-| keys `@JS` cannot spell (`"a.b"`, `""`) | `js_util` | `dart:js_interop_unsafe` |
+| non-identifier keys (`"data-id"`, `"a.b"`, `""`) | `js_util` (when `@JS` cannot spell them) | `dart:js_interop_unsafe` (`dart2wasm`-safe) |
 | a call signature | `call` on the class | `call` method through `Reflect.apply` |
 
 What `dart:js_interop` rules out is never silent: a member named like an
@@ -423,9 +423,10 @@ decisions D-34 and D-35.
 Measured on the same corpora: every Dart-gate fixture set (h3, Leaflet, the
 420 three.js libraries, the synthetic sets), the 90 js_facade_gen reference
 cases and the hostile-text fixture analyze with no diagnostics and compile under
-dart2js, which checks the `dart:js_interop` rules `dart analyze` does not; the
-dart2js runtime probes of the `package:js` gate run against the js_interop
-libraries with the same expected output.
+both `dart2js` and `dart2wasm`, which check the `dart:js_interop` rules
+`dart analyze` does not; the runtime probes of the `package:js` gate run against
+the js_interop libraries with the same expected output, alongside a live
+`dart2js` + `dart2wasm` Node probe.
 
 On 26 widely used npm packages (three.js, PixiJS, Chart.js, D3, MapLibre,
 OpenLayers, Tone.js, RxJS, Phaser, Cesium and others), the js_interop output of
@@ -533,7 +534,7 @@ Implementation code is out of scope.
 ```bash
 pnpm install
 pnpm test                 # unit, smoke, conformance and h3-golden tests
-pnpm test:dart            # both targets: dart analyze + dart2js runtime probes (needs a Dart SDK)
+pnpm test:dart            # both targets: dart analyze + dart2js/dart2wasm runtime probes (needs a Dart SDK)
 pnpm test:dart:jsinterop  # the dart:js_interop target alone
 pnpm test:e2e             # generated bindings run against real h3-js, three and leaflet (needs Dart)
 pnpm test:incremental     # watch mode must equal a cold build after every scripted edit
@@ -541,7 +542,7 @@ pnpm bench                # watch rebuild latency per corpus, each build verifie
 pnpm browser-types        # platform-type registry checked against the installed Dart SDK
 pnpm web-types            # js_interop's package:web registry checked against package:web
 pnpm real-packages        # both outputs on real npm packages (docs/v2-real-packages.md)
-pnpm test:stress          # the full 1,726-file corpus (opt-in, minutes)
+pnpm test:stress          # the full 1,729-file corpus (opt-in, ~2 min)
 pnpm exec tsc --noEmit
 pnpm build
 ```

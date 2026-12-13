@@ -35,7 +35,7 @@ Reference data outside `docs/`:
 | `test/dart/baseline.json` | The exact accepted `dart analyze` census per fixture set (D-14) |
 | `def_files/synthetic/s5_emitter/README.md` | Multi-file emitter fixture matrix |
 
-Useful corpora in `def_files/` (1,726 `.d.ts` files, not shipped to npm):
+Useful corpora in `def_files/` (1,729 `.d.ts` files, not shipped to npm):
 
 | Path | Why |
 |---|---|

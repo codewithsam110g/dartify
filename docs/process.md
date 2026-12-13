@@ -101,7 +101,7 @@ P8. Coding style: strict TypeScript, two-space indentation, ESM imports, path al
 
 ## Data
 
-dartify handles no private data. `def_files/` (1,726 `.d.ts` files: h3, Leaflet, three.js, js_facade_gen fixtures,
+dartify handles no private data. `def_files/` (1,729 `.d.ts` files: h3, Leaflet, three.js, js_facade_gen fixtures,
 synthetic probes) is third-party or hand-written fixture data, tracked in git and not shipped to npm (`package.json`
 `files` is `dist` only). Generated output goes to the git-ignored `output/`. Never commit secrets, npm tokens or
 machine-local paths; outside-audit run artifacts stay in the git-ignored `/audit/`.
@@ -161,8 +161,8 @@ the amount of code it writes.
     && pnpm test:s5:fixture && pnpm test:dart && pnpm test:incremental && pnpm test:e2e && pnpm build
   ```
 
-  `test:dart` and `test:e2e` need a Dart SDK on `PATH` (the baseline is Dart 3.13). `pnpm test:stress` (1,726-file
-  corpus, ~4–5 min) runs once when a gate or milestone closes, not every round. CI (`.github/workflows/ci.yml`) runs
+  `test:dart` and `test:e2e` need a Dart SDK on `PATH` (the baseline is Dart 3.13). `pnpm test:stress` (1,729-file
+  corpus, ~2 min) runs once when a gate or milestone closes, not every round. CI (`.github/workflows/ci.yml`) runs
   `tsc`, `test`, `build`, `test:coverage`, `test:incremental`, `test:dart` and `test:e2e` on every push.
 - **Current gate counts** (re-measured at every milestone close; drift is a finding — `CA-21`; last measured
   2026-12-13, `1.1.0` `v2` branch after audit-03 fix round): suite 908 passed /

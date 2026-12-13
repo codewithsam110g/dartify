@@ -1024,6 +1024,58 @@ function providedProperties(
  * optional, writable when the shape's is, and of a provably compatible type,
  * and the shape has strictly fewer properties than the declaration provides.
  */
+interface ShapeKeyMeta {
+  optional: boolean;
+  readonly: boolean;
+}
+
+const SHAPE_KEYS_CACHE = new WeakMap<object, Map<IRInterface, Map<string, ShapeKeyMeta>>>();
+
+/**
+ * Cached key/optionality/writability summary of a structural shape interface
+ * (and its project parents) so non-matching `(class, shape)` pairs are rejected
+ * in O(1) before walking heritage graphs or emitting types.
+ */
+function shapeKeys(declaration: IRInterface, index: EmitContext["index"]): Map<string, ShapeKeyMeta> {
+  let byDecl = SHAPE_KEYS_CACHE.get(index);
+  if (!byDecl) SHAPE_KEYS_CACHE.set(index, (byDecl = new Map()));
+  const cached = byDecl.get(declaration);
+  if (cached) return cached;
+  const result = new Map<string, ShapeKeyMeta>();
+  const collect = (decl: IRClass | IRInterface, seen: Set<IRClass | IRInterface>) => {
+    if (seen.has(decl)) return;
+    seen.add(decl);
+    const setters = new Set<string>();
+    for (const setter of decl.setAccessors) if (!setter.isStatic) setters.add(dartName(setter));
+    for (const property of decl.properties) {
+      if (property.isStatic) continue;
+      const key = dartName(property);
+      if (!result.has(key)) result.set(key, { optional: property.isOptional, readonly: property.isReadonly });
+    }
+    for (const getter of decl.getAccessors) {
+      if (getter.isStatic) continue;
+      const key = dartName(getter);
+      if (!result.has(key)) result.set(key, { optional: false, readonly: !setters.has(key) });
+    }
+    const parents =
+      decl.kind === IRDeclKind.Class
+        ? [decl.extends, ...decl.implements].filter((type): type is IRType => !!type)
+        : decl.extends;
+    for (const parent of parents) {
+      const fqn = parent.reference?.resolvedFQN;
+      const target = fqn ? index.typeTarget(fqn) : undefined;
+      if (target?.kind !== "type") continue;
+      const ir = target.facet.ir;
+      if (ir.kind === IRDeclKind.Class || ir.kind === IRDeclKind.Interface) {
+        collect(ir as IRClass | IRInterface, seen);
+      }
+    }
+  };
+  collect(declaration, new Set());
+  byDecl.set(declaration, result);
+  return result;
+}
+
 function structuralConformances(
   declaration: IRClass | IRInterface,
   context: EmitContext,
@@ -1035,8 +1087,19 @@ function structuralConformances(
   const result: IRType[] = [];
   for (const shape of context.index.shapes()) {
     if (shape.fqn === self) continue;
-    if (reachesSupertype(self, shape.fqn, context) || reachesSupertype(shape.fqn, self, context)) continue;
     const ir = shape.facet.ir as IRInterface;
+    const keys = shapeKeys(ir, context.index);
+    if (keys.size >= provided.size) continue;
+    let keysFit = true;
+    for (const [key, meta] of keys) {
+      const own = provided.get(key);
+      if (!own || (own.optional && !meta.optional) || (own.readonly && !meta.readonly)) {
+        keysFit = false;
+        break;
+      }
+    }
+    if (!keysFit) continue;
+    if (reachesSupertype(self, shape.fqn, context) || reachesSupertype(shape.fqn, self, context)) continue;
     // The shape's full property set, inherited included, on both sides.
     const required = [...providedProperties(ir, context)].map(([name, property]) => ({
       name,

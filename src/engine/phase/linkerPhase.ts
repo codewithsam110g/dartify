@@ -323,11 +323,21 @@ function computeLinkResults(
   fqns: readonly string[],
   edgesByFQN: ReadonlyMap<string, readonly LinkEdge[]>,
 ): Map<string, LinkResult> {
-  const edgesOf = (fqn: string): readonly LinkEdge[] => edgesByFQN.get(fqn) ?? [];
-  const targetsOf = (fqn: string): string[] =>
-    edgesOf(fqn).flatMap((edge) =>
-      edge.resolution.kind === "resolved" ? [edge.resolution.fqn] : [],
-    );
+  const EMPTY_EDGES: readonly LinkEdge[] = [];
+  const edgesOf = (fqn: string): readonly LinkEdge[] => edgesByFQN.get(fqn) ?? EMPTY_EDGES;
+  const targetsCache = new Map<string, string[]>();
+  const targetsOf = (fqn: string): string[] => {
+    let cached = targetsCache.get(fqn);
+    if (cached) return cached;
+    const edges = edgesOf(fqn);
+    cached = [];
+    for (let i = 0; i < edges.length; i++) {
+      const res = edges[i].resolution;
+      if (res.kind === "resolved") cached.push(res.fqn);
+    }
+    targetsCache.set(fqn, cached);
+    return cached;
+  };
 
   // Components, dependencies first. Iterative: dependency chains in large
   // corpora are deep enough to make recursion a stack-size risk.

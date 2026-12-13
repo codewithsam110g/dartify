@@ -40,8 +40,12 @@ function mustEscape(char: string): boolean {
   return isMarker(char) || isBidiControl(char.codePointAt(0)!);
 }
 
+/** Fast pre-check for `mustEscape`: backend private-use markers (`U+E000`–`U+E005`) and bidi controls. */
+const MUST_ESCAPE_RE = /[\uE000-\uE005\u202A-\u202E\u2066-\u2069]/;
+
 /** Comment text with `mustEscape` code points spelled `\u{202e}`. */
 function escapedForComment(text: string): string {
+  if (!MUST_ESCAPE_RE.test(text)) return text;
   let out = "";
   for (const char of text) out += mustEscape(char) ? unicodeEscape(char.codePointAt(0)!) : char;
   return out;
@@ -104,6 +108,7 @@ export function commentLines(marker: "//" | "///", text: string, indent = ""): s
  */
 export function blockComment(text: string): string {
   const flat = escapedForComment(text).replace(LINE_TERMINATORS_GLOBAL, " ");
+  if (!flat.includes("/*") && !flat.includes("*/")) return `/* ${flat} */`;
   return `/* ${flat.replace(/(?<=\/)(?=\*)|(?<=\*)(?=\/)/g, " ")} */`;
 }
 

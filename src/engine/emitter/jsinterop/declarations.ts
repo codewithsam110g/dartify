@@ -1066,6 +1066,55 @@ function heritageDiagnostics(name: string, heritage: Heritage): EmitDiagnostic[]
  * provides every one of its properties, no less optional, writable where the
  * shape's is, with the same Dart type, and the shape has fewer properties.
  */
+interface ShapeKeyMeta {
+  optional: boolean;
+  readonly: boolean;
+}
+
+const SHAPE_KEYS_CACHE = new WeakMap<object, Map<IRInterface, Map<string, ShapeKeyMeta>>>();
+
+/**
+ * Cached key/optionality/writability summary of a structural shape interface
+ * (and its project parents). Used to reject non-matching `(class, shape)` pairs
+ * in O(1) before walking heritage graphs or emitting types.
+ */
+function shapeKeys(declaration: IRInterface, index: JsEmitContext["index"]): Map<string, ShapeKeyMeta> {
+  let byDecl = SHAPE_KEYS_CACHE.get(index);
+  if (!byDecl) SHAPE_KEYS_CACHE.set(index, (byDecl = new Map()));
+  const cached = byDecl.get(declaration);
+  if (cached) return cached;
+  const result = new Map<string, ShapeKeyMeta>();
+  const collect = (decl: Declaration, seen: Set<Declaration>) => {
+    if (seen.has(decl)) return;
+    seen.add(decl);
+    const setters = new Set<string>();
+    for (const setter of decl.setAccessors) if (!setter.isStatic) setters.add(jsName(setter));
+    for (const property of decl.properties) {
+      if (property.isStatic) continue;
+      const key = jsName(property);
+      if (!result.has(key)) result.set(key, { optional: property.isOptional, readonly: property.isReadonly });
+    }
+    for (const getter of decl.getAccessors) {
+      if (getter.isStatic) continue;
+      const key = jsName(getter);
+      if (!result.has(key)) result.set(key, { optional: false, readonly: !setters.has(key) });
+    }
+    for (const parent of parentsOf(decl)) {
+      const fqn = parent.reference?.resolvedFQN;
+      const target = fqn ? index.typeTarget(fqn) : undefined;
+      if (target?.kind !== "type") continue;
+      const ir = target.facet.ir;
+      if (ir.kind === IRDeclKind.Class) collect(ir as IRClass, seen);
+      else if (ir.kind === IRDeclKind.Interface && !isCallableOnly(ir as IRInterface, target.facet)) {
+        collect(ir as IRInterface, seen);
+      }
+    }
+  };
+  collect(declaration, new Set());
+  byDecl.set(declaration, result);
+  return result;
+}
+
 function structuralConformances(declaration: Declaration, context: JsEmitContext): IRType[] {
   const self = context.currentFQN;
   if (!self) return [];
@@ -1074,10 +1123,21 @@ function structuralConformances(declaration: Declaration, context: JsEmitContext
   const result: IRType[] = [];
   for (const shape of context.index.shapes()) {
     if (shape.fqn === self) continue;
+    const ir = shape.facet.ir as IRInterface;
+    const keys = shapeKeys(ir, context.index);
+    if (keys.size >= provided.size) continue;
+    let keysFit = true;
+    for (const [key, meta] of keys) {
+      const own = provided.get(key);
+      if (!own || (own.optional && !meta.optional) || (own.readonly && !meta.readonly)) {
+        keysFit = false;
+        break;
+      }
+    }
+    if (!keysFit) continue;
     // Seen through `Partial` and the like: `interface Options extends
     // Partial<Texture>` already makes Options a supertype of Texture.
     if (reaches(self, shape.fqn, context, true) || reaches(shape.fqn, self, context, true)) continue;
-    const ir = shape.facet.ir as IRInterface;
     const required = providedProperties(ir, context);
     if (required.size >= provided.size) continue;
     const fits = [...required].every(([key, member]) => {

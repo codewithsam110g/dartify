@@ -261,10 +261,12 @@ export class LibraryPlan {
       .sort((a, b) => importRank(a.uri) - importRank(b.uri) || a.uri.localeCompare(b.uri));
     for (const { uri, index } of ordered) {
       const names = shown.get(index);
-      if (this.wholeImports.has(uri)) {
-        imports.push(`import ${dartString(uri, "'")};`);
-      } else if (names) {
-        imports.push(`import ${dartString(uri, "'")} show ${[...names].sort().join(", ")};`);
+      if (names) {
+        if (this.wholeImports.has(uri)) {
+          imports.push(`import ${dartString(uri, "'")};`);
+        } else {
+          imports.push(`import ${dartString(uri, "'")} show ${[...names].sort().join(", ")};`);
+        }
       }
       const prefix = prefixes.get(index);
       if (prefix) {

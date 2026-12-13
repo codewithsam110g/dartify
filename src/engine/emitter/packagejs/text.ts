@@ -10,7 +10,7 @@
  * analyzer's text-direction warning), so a declaration file can say what it
  * likes and the output only ever shows it.
  */
-import { isMarker } from "./markers";
+import { isMarker, MARKER_CHARACTERS } from "./markers";
 
 /**
  * The line terminators TypeScript recognises: LF, CR, CRLF, U+2028 and
@@ -40,8 +40,8 @@ function mustEscape(char: string): boolean {
   return isMarker(char) || isBidiControl(char.codePointAt(0)!);
 }
 
-/** Fast pre-check for `mustEscape`: backend private-use markers (`U+E000`–`U+E005`) and bidi controls. */
-const MUST_ESCAPE_RE = /[\uE000-\uE005\u202A-\u202E\u2066-\u2069]/;
+/** Fast pre-check for `mustEscape`: every backend marker character plus bidi controls. */
+const MUST_ESCAPE_RE = new RegExp(`[${MARKER_CHARACTERS.join("")}\\u202A-\\u202E\\u2066-\\u2069]`);
 
 /** Comment text with `mustEscape` code points spelled `\u{202e}`. */
 function escapedForComment(text: string): string {

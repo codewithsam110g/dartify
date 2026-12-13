@@ -29,6 +29,20 @@ Adds the `dart:js_interop` output format (`--target js_interop`); the default
   out with the new `HERITAGE_CYCLE`, `HERITAGE_GENERIC_CONFLICT` and
   `HERITAGE_OVERLAP` diagnostics.
 
+### Fixed and improved
+
+- Release-audit hardening (`REL-001`–`REL-015`): non-identifier keys and paths
+  in `js_interop` route through `dart:js_interop_unsafe` (`dartString`-escaped,
+  safe under both `dart2js` and `dart2wasm`), all-omitted-key property-bag
+  interfaces allocate `JSObject()`, `js_interop` augmentations match
+  `package:web` mappings and reject unsafe keys on primitive JS wrappers,
+  `Partial`/`Required`/`Readonly` heritage unwraps in diamond conflict checks,
+  `EXPORTS_OPEN`/`EXPORTS_CLOSE` markers stay escaped, and `package:js`
+  structural shape pre-filtering keys by JS name.
+- Performance: cached structural shape key summaries, fast-path comment
+  escaping, and cached link targets speed up three.js emission by 2.1×–2.4×
+  and incremental core edits by 2.1×.
+
 ### Unchanged
 
 - Without `--target`, or with `--target package:js`, the output is

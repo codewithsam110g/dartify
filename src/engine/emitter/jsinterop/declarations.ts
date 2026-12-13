@@ -21,7 +21,6 @@ import {
   dartName,
   EmitDiagnostic,
   EmittedDeclaration,
-  isInstanceKey,
   jsName,
   jsSegments,
   signatureParameterNames,
@@ -72,9 +71,9 @@ import {
  *   `noSuchMethod`, `runtimeType`): such a JavaScript member binds as `JS$name`
  *   (matching HD-28).
  * - A getter's type must be a subtype of its setter's.
- * - `@JS('key')` on a member reads any key except one that contains `.` or `,`,
- *   or is empty; a top-level `@JS('a.b')` path reads any segments except those.
- *   Such keys and paths bind through `dart:js_interop_unsafe`.
+ * - `@JS('key')` on a member and `@JS('a.b')` on a top-level path are used only
+ *   when every segment is a plain JS identifier (REL-001, `dart2wasm` safety);
+ *   every other key or path binds through `dart:js_interop_unsafe`.
  * - Named parameters exist only on object-literal factories.
  */
 
@@ -87,9 +86,22 @@ function isComputed(binding: IRBindingName): boolean {
   return binding.name.startsWith("[") && binding.name.endsWith("]");
 }
 
-/** Whether `@JS` can spell a path: every segment is a key `dart:js_interop` reads as written. */
+const JS_IDENTIFIER = /^[A-Za-z_$][\w$]*$/;
+
+/**
+ * Whether `@JS` can spell one segment safely on both `dart2js` and `dart2wasm`
+ * (REL-001): `dart2wasm` interpolates non-identifier `@JS` keys into single-quoted
+ * JS bracket expressions without escaping `'`, `\`, or line terminators, so only
+ * plain JS identifiers use `@JS`; every other key binds through
+ * `dart:js_interop_unsafe` where `dartString(..., "'").toJS` escapes safely.
+ */
+export function isInteropKey(key: string): boolean {
+  return JS_IDENTIFIER.test(key);
+}
+
+/** Whether `@JS` can spell a path: every segment is a plain JS identifier. */
 export function isInteropPath(segments: readonly string[]): boolean {
-  return segments.length > 0 && segments.every(isInstanceKey);
+  return segments.length > 0 && segments.every(isInteropKey);
 }
 
 function jsAnnotation(path: string, indent = ""): string {
@@ -380,7 +392,7 @@ function emitGetterLike(accessor: Accessor, isStatic: boolean, owner: Owner, set
   const { sink } = owner;
   if (isStatic) {
     const binding = staticBinding({ name: accessor.name }, owner, accessor.name);
-    if (!owner.expressible || !isInstanceKey(accessor.key)) {
+    if (!owner.expressible || !isInteropKey(accessor.key)) {
       const site = { receiver: ownerObject(owner), context: owner.context };
       const target = binding.topLevel ? sink.topLevel : sink.body;
       const prefix = binding.topLevel ? "" : "  static ";
@@ -412,7 +424,7 @@ function emitGetterLike(accessor: Accessor, isStatic: boolean, owner: Owner, set
     }
     return;
   }
-  if (!isInstanceKey(accessor.key)) {
+  if (!isInteropKey(accessor.key)) {
     const site = { receiver: "this", context: owner.context };
     sink.body.push(...accessor.docs, unsafeGetter(site, "  ", accessor.name, accessor.key, accessor.type));
     if (setterType) sink.body.push(unsafeSetter(site, "  ", accessor.name, accessor.key, setterType));
@@ -435,7 +447,7 @@ function emitSetterOnly(name: string, key: string, type: Emitted, isStatic: bool
   const { sink } = owner;
   if (isStatic) {
     const binding = staticBinding({ name }, owner, name);
-    if (!owner.expressible || !isInstanceKey(key)) {
+    if (!owner.expressible || !isInteropKey(key)) {
       const site = { receiver: ownerObject(owner), context: owner.context };
       (binding.topLevel ? sink.topLevel : sink.body).push(
         unsafeSetter(site, binding.topLevel ? "" : "  static ", binding.name, key, type),
@@ -449,7 +461,7 @@ function emitSetterOnly(name: string, key: string, type: Emitted, isStatic: bool
     sink.body.push(...annotationFor(binding.name, key, "  "), `  external static set ${binding.name}(${type.text} value);`);
     return;
   }
-  if (!isInstanceKey(key)) {
+  if (!isInteropKey(key)) {
     sink.body.push(unsafeSetter({ receiver: "this", context: owner.context }, "  ", name, key, type));
     return;
   }
@@ -499,8 +511,8 @@ function emitMethod(method: IRMethod, owner: Owner, context: JsEmitContext): voi
   const { sink } = owner;
   if (method.isStatic) {
     const binding = staticBinding(method, owner, name);
-    if (!owner.expressible || !isInstanceKey(key)) {
-      const site = { receiver: ownerObject(owner), context: owner.context };
+    if (!owner.expressible || !isInteropKey(key)) {
+      const site = { receiver: ownerObject(owner), context };
       const indent = binding.topLevel ? "" : "  ";
       (binding.topLevel ? sink.topLevel : sink.body).push(
         ...docs(method, indent),
@@ -515,7 +527,7 @@ function emitMethod(method: IRMethod, owner: Owner, context: JsEmitContext): voi
     sink.body.push(...docs(method, "  "), ...annotationFor(binding.name, key, "  "), `  external static ${signature(binding.name)};`);
     return;
   }
-  if (!isInstanceKey(key)) {
+  if (!isInteropKey(key)) {
     sink.body.push(...docs(method, "  "), ...unsafeMethod({ receiver: "this", context }, "  ", "", name, key, method));
     return;
   }
@@ -629,14 +641,28 @@ function parentsOf(declaration: Declaration): IRType[] {
     : declaration.extends;
 }
 
+/** Unwraps `Partial<T>`, `Required<T>` and `Readonly<T>` heritage wrappers to `T` (REL-007). */
+function unwrapHeritageUtility(type: IRType, context: JsEmitContext): IRType {
+  const identity =
+    type.host ?? (type.reference?.resolvedFQN ? context.index.augmentedHost(type.reference.resolvedFQN) : undefined);
+  if (identity && ["Partial", "Required", "Readonly"].includes(identity.qualifiedName) && type.genericArgs?.[0]) {
+    return unwrapHeritageUtility(type.genericArgs[0], context);
+  }
+  return type;
+}
+
 /** A project class or interface an extension type can implement (not one that lowers to a typedef). */
-function projectParent(type: IRType, context: JsEmitContext): { ir: Declaration; target: NonNullable<ReturnType<typeof heritageTarget>> } | undefined {
-  const target = heritageTarget(type, context);
+function projectParent(
+  type: IRType,
+  context: JsEmitContext,
+): { ir: Declaration; target: NonNullable<ReturnType<typeof heritageTarget>>; type: IRType } | undefined {
+  const unwrapped = unwrapHeritageUtility(type, context);
+  const target = heritageTarget(unwrapped, context);
   if (!target) return undefined;
   const ir = target.facet.ir;
-  if (ir.kind === IRDeclKind.Class) return { ir: ir as IRClass, target };
+  if (ir.kind === IRDeclKind.Class) return { ir: ir as IRClass, target, type: unwrapped };
   if (ir.kind === IRDeclKind.Interface && !isCallableOnly(ir as IRInterface, target.facet)) {
-    return { ir: ir as IRInterface, target };
+    return { ir: ir as IRInterface, target, type: unwrapped };
   }
   return undefined;
 }
@@ -715,7 +741,7 @@ function computeHeritage(types: readonly IRType[], context: JsEmitContext): Heri
       // extends Container implements GPUDataOwner<GPU_DATA>`, where Container
       // is a `GPUDataOwner` already). The first supertype to reach it is kept.
       const ancestry = new Map<string, string>();
-      genericAncestry(type, parent, context, ancestry, new Set());
+      genericAncestry(parent.type, parent, context, ancestry, new Set());
       if ([...ancestry].some(([fqn, args]) => instantiated.has(fqn) && instantiated.get(fqn) !== args)) {
         heritage.conflicting.push(type.originalText ?? type.name);
         continue;
@@ -728,7 +754,7 @@ function computeHeritage(types: readonly IRType[], context: JsEmitContext): Heri
       heritage.parents.push({
         ir: parent.ir,
         fqn: parent.target.fqn,
-        context: withSubstitution({ ...context, scope: new Map(context.scope) }, parent.ir.typeParams, type.genericArgs, context),
+        context: withSubstitution({ ...context, scope: new Map(context.scope) }, parent.ir.typeParams, parent.type.genericArgs, context),
       });
     }
   }
@@ -763,7 +789,7 @@ function genericAncestry(
   }
   for (const grand of parentsOf(parent.ir)) {
     const project = projectParent(grand, inner);
-    if (project) genericAncestry(grand, project, inner, into, seen);
+    if (project) genericAncestry(project.type, project, inner, into, seen);
   }
 }
 
@@ -813,7 +839,7 @@ function visibleMembers(
   for (const parent of parentsOf(declaration)) {
     const project = projectParent(parent, context);
     if (!project) continue;
-    const parentContext = withSubstitution({ ...context, scope: new Map(context.scope) }, project.ir.typeParams, parent.genericArgs, context);
+    const parentContext = withSubstitution({ ...context, scope: new Map(context.scope) }, project.ir.typeParams, project.type.genericArgs, context);
     for (const [key, entry] of visibleMembers(project.ir, parentContext, stack)) {
       const list = inherited.get(key) ?? [];
       if (!list.some((existing) => existing.identity === entry.identity)) list.push(entry);
@@ -955,7 +981,7 @@ function collectSetters(
   for (const parent of parentsOf(declaration)) {
     const project = projectParent(parent, context);
     if (!project) continue;
-    const parentContext = withSubstitution({ ...context, scope: new Map(context.scope) }, project.ir.typeParams, parent.genericArgs, context);
+    const parentContext = withSubstitution({ ...context, scope: new Map(context.scope) }, project.ir.typeParams, project.type.genericArgs, context);
     collectSetters(project.ir, parentContext, key, into, seen);
   }
 }
@@ -1194,7 +1220,7 @@ function providedProperties(
     if (!project) continue;
     providedProperties(
       project.ir,
-      withSubstitution({ ...context, scope: new Map(context.scope) }, project.ir.typeParams, parent.genericArgs, context),
+      withSubstitution({ ...context, scope: new Map(context.scope) }, project.ir.typeParams, project.type.genericArgs, context),
       into,
       seen,
     );
@@ -1620,7 +1646,13 @@ export function emitInterface(facet: SymbolFacet, context: JsEmitContext): Emitt
         owner.sink.body.push(...commentLines("//", `Not parameters of the factory, whose parameter names are the JavaScript keys; set after construction: ${bag.omitted.join(", ")}`, "  "));
       }
       const params = bag.fields.map((field) => `${field.required ? "required " : ""}${field.type} ${field.name}`);
-      owner.sink.body.push(`  external factory ${name}(${params.length > 0 ? `{${params.join(", ")}}` : ""});`);
+      if (params.length > 0) {
+        owner.sink.body.push(`  external factory ${name}({${params.join(", ")}});`);
+      } else {
+        // A parameterless `external factory` compiles as `new Name()`, not `{}`;
+        // create an empty JSObject literal instead (REL-002).
+        owner.sink.body.push(`  factory ${name}() => ${name}._(${jsType("JSObject", inner)}());`);
+      }
     }
     if (declaration.constructSignatures.length > 0) {
       diagnostics.push({
@@ -1678,6 +1710,10 @@ export function emitAugmentation(facet: SymbolFacet, context: JsEmitContext): Em
         : context.plan.importName(mapped.library, mapped.name);
   const receiver = typeArguments.length > 0 ? `${base}<${typeArguments.join(", ")}>` : base;
 
+  const isPrimitiveReceiver =
+    mapped?.library === JS_INTEROP &&
+    (mapped.name === "JSString" || mapped.name === "JSNumber" || mapped.name === "JSBoolean");
+
   const instance = <M extends IRBindingName & { isStatic: boolean }>(members: readonly M[], what: string): M[] =>
     members.filter((member) => {
       if (member.isStatic) {
@@ -1686,6 +1722,11 @@ export function emitAugmentation(facet: SymbolFacet, context: JsEmitContext): Em
       }
       if (isComputed(member)) {
         unsupported(`computed ${what} ${jsName(member)}`);
+        return false;
+      }
+      // Primitive JS wrappers cannot be cast to JSObject for dart:js_interop_unsafe (REL-005).
+      if (isPrimitiveReceiver && !isInteropKey(jsName(member))) {
+        unsupported(`non-identifier ${what} ${jsName(member)}`);
         return false;
       }
       return true;

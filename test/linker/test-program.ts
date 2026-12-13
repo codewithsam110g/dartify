@@ -2,6 +2,7 @@ import { mkdtemp, mkdir, rm, writeFile } from "fs/promises";
 import { tmpdir } from "os";
 import { basename, dirname, join } from "path";
 import { LinkedProgram } from "../../src/engine/phase/linkerPhase";
+import { OutputTarget } from "../../src/engine/emitter/targets";
 import { RenderReport, Transpiler } from "../../src/transpiler";
 
 export interface TestProgram {
@@ -21,6 +22,7 @@ export interface TestProgramOptions {
   /** The files the user names; default: all of them. Others are dependencies. */
   inputs?: string[];
   jsRoot?: string;
+  target?: OutputTarget;
 }
 
 /**
@@ -52,6 +54,7 @@ export async function withTestProgram<T>(
         files: inputs,
         outDir: join(root, "out"),
         ...(options.jsRoot ? { jsRoot: options.jsRoot } : {}),
+        ...(options.target ? { target: options.target } : {}),
       });
     const { program } = await make().analyzeProgram();
     const report = await make().render();

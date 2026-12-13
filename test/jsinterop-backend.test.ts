@@ -4,6 +4,7 @@ import { Transpiler } from "../src/transpiler";
 import { createBackend, DEFAULT_TARGET, isOutputTarget, OUTPUT_TARGETS } from "../src/engine/emitter/targets";
 import { CliUsageError, resolveCliOptions } from "../src/cliOptions";
 import { WEB_PACKAGE_VERSION, WEB_TYPES } from "../src/engine/emitter/jsinterop/webTypes";
+import { withTestProgram } from "./linker/test-program";
 
 /**
  * The `dart:js_interop` backend (`--target js_interop`, D-06), one construct at a time. The Dart gate
@@ -119,10 +120,8 @@ describe("dart:js_interop declarations", () => {
         "  external set name(String value);",
         "  external num? get size;",
         "  external set size(num? value);",
-        '  @JS("data-id")',
-        "  external String get JS$data_id;",
-        '  @JS("data-id")',
-        "  external set JS$data_id(String value);",
+        "  String get JS$data_id => (this as JSObject).getProperty<JSString>('data-id'.toJS).toDart;",
+        "  set JS$data_id(String value) => (this as JSObject).setProperty('data-id'.toJS, value.toJS);",
         "  external JSAny? operator [](String key);",
         "  external void operator []=(String key, JSAny? value);",
         "}",
@@ -333,5 +332,104 @@ describe("shapes from real packages (D-34)", () => {
     expect(dart).toContain("external void useBox(JS$_Box b);");
     expect(dart).toContain("/// Helper doc.");
     expect(dart).not.toContain("@inheritDoc");
+  });
+
+  test("REL-001: non-identifier keys bind through dart:js_interop_unsafe instead of @JS", async () => {
+    const dart = await jsInterop(
+      [
+        "export interface Evil {",
+        `  "don't": string;`,
+        `  "a\\\\b": string;`,
+        `  "line\\nbreak": string;`,
+        `  "a'] + (globalThis['PWNED'] = 1) + x0['a": string;`,
+        "}",
+      ].join("\n"),
+    );
+    expect(dart).toContain("import 'dart:js_interop_unsafe';");
+    expect(dart).not.toMatch(/@JS\(/);
+    expect(dart).toContain("(this as JSObject).getProperty<JSString>('don\\'t'.toJS).toDart;");
+    expect(dart).toContain("(this as JSObject).getProperty<JSString>('a\\\\b'.toJS).toDart;");
+    expect(dart).toContain("(this as JSObject).getProperty<JSString>('line\\nbreak'.toJS).toDart;");
+  });
+
+  test("REL-002: property-bag interface whose keys are all omitted from the factory allocates a JSObject", async () => {
+    const dart = await jsInterop('export interface BadKeys { "a-b": string; default: number; }\n');
+    expect(dart).toContain("factory BadKeys() => BadKeys._(JSObject());");
+    expect(dart).not.toContain("external factory BadKeys();");
+  });
+
+  test("REL-005: augmentations follow package:web mapping and reject unsafe keys on primitive JS wrappers", async () => {
+    const abortAug = await jsInterop("declare global { interface AbortController { extra: number; } }\nexport {};\n");
+    expect(abortAug).toContain("extension AbortControllerAugment on AbortController");
+    expect(abortAug).not.toContain("extension type AbortController");
+
+    const promiseAug = await jsInterop("declare global { interface Promise<T> { tag: string; } }\nexport {};\n");
+    expect(promiseAug).toContain("extension PromiseAugment<T extends JSAny?> on JSPromise<T>");
+    expect(promiseAug).not.toContain("extension type Promise");
+
+    const bodyAug = await jsInterop("declare global { interface Body { custom: number; } }\nexport declare function useBody(b: Body): void;\n");
+    expect(bodyAug).toContain("extension type Body._(JSObject _$Body)");
+    expect(bodyAug).not.toContain("extension BodyAugment on JSObject");
+
+    await withTestProgram(
+      { "prim.d.ts": 'declare global { interface String { "foo-bar": number; } }\nexport {};\n' },
+      { inputs: ["prim.d.ts"], target: "js_interop" },
+      ({ dart, report }) => {
+        const content = dart.get("prim.d.ts")!;
+        expect(content).not.toContain("(this as JSObject)");
+        const diags = [...report.files.values()].flatMap((f) => f.diagnostics);
+        expect(diags.some((d) => d.code === "AUGMENTATION_MEMBER_UNSUPPORTED")).toBe(true);
+      },
+    );
+  });
+
+  test("REL-006: const enum registers its top-level name so barrels hide collisions and SDK imports qualify", async () => {
+    await withTestProgram(
+      {
+        "a.d.ts": "export const enum Mode { A = 1 }\n",
+        "b.d.ts": "export const enum Mode { B = 2 }\n",
+        "index.d.ts": 'export * from "./a";\nexport * from "./b";\n',
+      },
+      { inputs: ["a.d.ts", "b.d.ts", "index.d.ts"], target: "js_interop" },
+      ({ dart }) => {
+        const index = dart.get("index.d.ts")!;
+        expect(index).toContain("export 'a.dart' hide Mode;");
+        expect(index).toContain("export 'b.dart' hide Mode;");
+      },
+    );
+  });
+
+  test("REL-007: projectParent unwraps Partial/Required/Readonly so diamond heritage conflicts are resolved", async () => {
+    const dart = await jsInterop(
+      [
+        "export interface A { x: number; }",
+        "export interface B { x: number; }",
+        "export interface C extends Partial<A>, Readonly<B> {}",
+      ].join("\n"),
+    );
+    expect(dart).toContain("extension type C._(JSObject _$C) implements A, B, JSObject {");
+    expect(dart).toContain("external num get x;");
+  });
+
+  test("REL-009: unsafe static methods use staticContext so class type params are in scope", async () => {
+    const dart = await jsInterop('export declare class Box<T> { static "make-box"<U>(x: U): Box<U>; }\n');
+    expect(dart).toContain("static Box<U> JS$make_box<U extends JSAny?>(U x) =>");
+    expect(dart).not.toContain("Box<T>");
+  });
+
+  test("REL-012: NonNullable<void> | null does not emit void?", async () => {
+    const dart = await jsInterop("export declare function nn(x: NonNullable<void> | null, y?: NonNullable<void>): void;\n");
+    expect(dart).not.toContain("void?");
+    expect(dart).toContain("external void nn(void x, [void y]);");
+  });
+
+  test("REL-014: string literals containing .toJS and shadowed JSObject do not leave unused dart:js_interop imports", async () => {
+    const enumDart = await jsInterop('export const enum Tokens { A = ".toJS", B = "@JS" }\n');
+    expect(enumDart).not.toContain("import 'dart:js_interop';");
+    expect(enumDart).toContain("abstract final class Tokens");
+
+    const ifaceDart = await jsInterop("export interface JSObject { value: number; }\n");
+    expect(ifaceDart).toContain("import 'dart:js_interop' as js_interop;");
+    expect(ifaceDart).not.toMatch(/^import 'dart:js_interop';$/m);
   });
 });

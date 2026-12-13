@@ -1046,15 +1046,15 @@ function shapeKeys(declaration: IRInterface, index: EmitContext["index"]): Map<s
     if (seen.has(decl)) return;
     seen.add(decl);
     const setters = new Set<string>();
-    for (const setter of decl.setAccessors) if (!setter.isStatic) setters.add(dartName(setter));
+    for (const setter of decl.setAccessors) if (!setter.isStatic) setters.add(jsName(setter));
     for (const property of decl.properties) {
       if (property.isStatic) continue;
-      const key = dartName(property);
+      const key = jsName(property);
       if (!result.has(key)) result.set(key, { optional: property.isOptional, readonly: property.isReadonly });
     }
     for (const getter of decl.getAccessors) {
       if (getter.isStatic) continue;
-      const key = dartName(getter);
+      const key = jsName(getter);
       if (!result.has(key)) result.set(key, { optional: false, readonly: !setters.has(key) });
     }
     const parents =

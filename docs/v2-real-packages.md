@@ -80,16 +80,13 @@ the 2,060 files are byte-identical.
 
 ## What is left in the `js_interop` output
 
-No errors. Three kinds of warning and info, all from the declarations
-themselves:
+No errors. In the 2026-12-12 baseline run, three kinds of warning and info appeared from the declarations themselves:
 
 - `UNUSED_ELEMENT` (4) and `UNUSED_ELEMENT_PARAMETER` (1), in chart.js:
-  exported functions whose TypeScript names start with `_` are Dart-private
-  and cannot be called from another library. The `package:js` output has the
-  same names and the same warnings (open question 24).
+  exported overloaded functions whose TypeScript names start with `_` were emitted as Dart-private names; subsequent `js_interop` fixes (D-34) rename overloaded leading-underscore exports to `$name` public names so they are callable from other libraries.
 - `DOC_DIRECTIVE_UNKNOWN` (maplibre, 16): the TypeScript doc tag
-  `{@inheritDoc}` is copied into the doc comment, where Dart reads it as a doc
-  directive. The `package:js` output has the same 16.
+  `{@inheritDoc}` was copied into the doc comment, where Dart reads it as a doc
+  directive; `js_interop` now strips `{@inheritDoc}` tags from emitted doc comments (D-34).
 
 The generator's own diagnostics, for declarations it could not bind
 faithfully, in `js_interop` output: `EXPORT_ROUTE_MISSING` 599, `HERITAGE_DROPPED` 573,
@@ -134,8 +131,8 @@ the 26 packages do not compile. The errors by kind:
 Most are Dart class rules that extension types do not have: every override
 must be a valid override, a field cannot share a name with a method, a
 `covariant` parameter is not allowed in an extension, and a class cannot
-inherit from itself. Fixing them changes v1's output for
-these inputs, which v1 holds fixed; whether to do that is open question 23.
+inherit from itself. Per D-35, v1's `package:js` output is held byte-identical
+for 1.0.0 parity; new projects targeting modern Dart should use `--target js_interop`.
 
 ## Reproducing
 

@@ -15,6 +15,7 @@ import { execFileSync } from "child_process";
 import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "fs";
 import { homedir, tmpdir } from "os";
 import { basename, join, resolve, sep } from "path";
+import { pathToFileURL } from "url";
 import fg from "fast-glob";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
 import { Transpiler } from "../../src/transpiler";
@@ -215,6 +216,85 @@ describe.skipIf(!ENABLED)("Dart acceptance gate, dart:js_interop output", () => 
     mkdirSync(join(root, "web"), { recursive: true });
     writeFileSync(join(root, "web", "everything.dart"), importEverything(root, ["js_interop", "conformance", "generic_consumers"]));
     run("dart", ["compile", "wasm", "-o", "everything.wasm", "web/everything.dart"], root);
+  }, 900_000);
+
+  test("REL-001 & REL-002: hostile keys and all-omitted-key property bags run safely under dart2js and dart2wasm", async () => {
+    const dir = join(root, "lib", "rel001_002");
+    mkdirSync(dir, { recursive: true });
+    const dts = [
+      "export interface Tricky {",
+      `  "don't": string;`,
+      `  "a\\\\b": string;`,
+      `  "line\\nbreak": string;`,
+      `  "a'] + (globalThis['PWNED'] = 'YES') + x0['a": string;`,
+      "}",
+      "export declare const tricky: Tricky;",
+      'export interface BadKeys { "a-b": string; default: number; }',
+    ].join("\n");
+    const generated = await Transpiler.transpileFromString(dts, { fileName: "/tricky.d.ts", target: "js_interop" });
+    expect(generated.errors).toEqual([]);
+    writeFileSync(join(dir, "tricky.dart"), generated.content);
+    expect(codesByFile(analyze(root, "lib/rel001_002"))).toEqual({});
+
+    mkdirSync(join(root, "web"), { recursive: true });
+    writeFileSync(
+      join(root, "web", "rel001_002_main.dart"),
+      [
+        "import 'package:dc/rel001_002/tricky.dart';",
+        "void main() {",
+        "  print('q=' + tricky.JS$don_t);",
+        "  print('bs=' + tricky.JS$a_b);",
+        "  print('nl=' + tricky.JS$line_nbreak);",
+        "  print('inj=' + tricky.JS$a_globalThis_PWNED_YES_x0_a);",
+        "  final bag = BadKeys();",
+        "  bag.JS$a_b = 'hello';",
+        "  bag.JS$default = 42;",
+        "  print('bag=' + bag.JS$a_b + ':' + bag.JS$default.toInt().toString());",
+        "}",
+        "",
+      ].join("\n"),
+    );
+
+    const setupJs = [
+      `globalThis.self = globalThis;`,
+      `globalThis.PWNED = "NO";`,
+      `globalThis.tricky = {`,
+      `  "don't": "OK_QUOTE",`,
+      `  "a\\\\b": "OK_BS",`,
+      `  "ab": "WRONG_UNESCAPED",`,
+      `  "line\\nbreak": "OK_NL",`,
+      `  "a'] + (globalThis['PWNED'] = 'YES') + x0['a": "OK_INJ",`,
+      `  "a": "WRONG_INJ",`,
+      `};`,
+    ].join("\n");
+
+    const expected = "q=OK_QUOTE\nbs=OK_BS\nnl=OK_NL\ninj=OK_INJ\nbag=hello:42\npwned=NO\n";
+
+    // dart2js runtime check
+    run("dart", ["compile", "js", "-o", "rel001_002_out.js", "web/rel001_002_main.dart"], root);
+    writeFileSync(
+      join(root, "rel001_002_js.cjs"),
+      `${setupJs}\nrequire("./rel001_002_out.js");\nconsole.log("pwned=" + globalThis.PWNED);\n`,
+    );
+    expect(run("node", ["rel001_002_js.cjs"], root)).toBe(expected);
+
+    // dart2wasm runtime check
+    const wasmOut = join(root, "rel001_002_out.wasm");
+    const mjsOut = join(root, "rel001_002_out.mjs");
+    run("dart", ["compile", "wasm", "-o", wasmOut, "web/rel001_002_main.dart"], root);
+    writeFileSync(
+      join(root, "rel001_002_wasm.mjs"),
+      [
+        `import { readFileSync } from "fs";`,
+        `import { compile } from ${JSON.stringify(pathToFileURL(mjsOut).href)};`,
+        setupJs,
+        `const app = await compile(readFileSync(${JSON.stringify(wasmOut)}));`,
+        `const inst = await app.instantiate({});`,
+        `inst.invokeMain();`,
+        `console.log("pwned=" + globalThis.PWNED);`,
+      ].join("\n"),
+    );
+    expect(run("node", ["rel001_002_wasm.mjs"], root)).toBe(expected);
   }, 900_000);
 
   for (const probe of PROBES) {

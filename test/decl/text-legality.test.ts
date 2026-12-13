@@ -383,6 +383,27 @@ describe("HG5-3: internal markers cannot come from input (CA-12)", () => {
       },
     );
   });
+
+  test("REL-004: EXPORTS_OPEN/EXPORTS_CLOSE markers in file names or docs cannot splice exports into the header", async () => {
+    const exportsMarker = `\uE010EXPORTS\uE011`;
+    for (const target of ["package:js", "js_interop"] as const) {
+      await withTestProgram(
+        {
+          "dep.d.ts": "export interface Dep { d: number }\n",
+          [`bad${exportsMarker}.d.ts`]: `/** doc ${exportsMarker} */\nexport * from "./dep";\n`,
+        },
+        { inputs: [`bad${exportsMarker}.d.ts`], target },
+        ({ dart: output }) => {
+          const text = output.get(`bad${exportsMarker}.d.ts`)!;
+          expect(text.includes("\uE010")).toBe(false);
+          expect(text.includes("\uE011")).toBe(false);
+          // Export directive must appear after `library ...;`, never spliced onto line 1/2.
+          expect(text.indexOf("library ")).toBeGreaterThan(-1);
+          expect(text.indexOf("export 'dep.dart';")).toBeGreaterThan(text.indexOf("library "));
+        },
+      );
+    }
+  });
 });
 
 describe("HG5-6: `dartString` is exact", () => {

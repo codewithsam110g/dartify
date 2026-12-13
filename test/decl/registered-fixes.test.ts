@@ -86,4 +86,14 @@ describe("registered fixes without a test until HG-8 (CA-23)", () => {
       rmSync(root, { recursive: true, force: true });
     }
   });
+
+  test("REL-003: package:js structural shape matching keys by JS name for keyword and quoted properties", async () => {
+    const content = await dart(
+      [
+        'export interface Shape { default: string; "a-b": number; }',
+        'export declare class Impl { default: string; "a-b": number; extra: boolean; }',
+      ].join("\n"),
+    );
+    expect(content).toContain("class Impl implements Shape {");
+  });
 });

@@ -31,7 +31,7 @@ import {
 } from "./declarations";
 import { JS_INTEROP_CORE_NAMES } from "./names";
 import { renderSupportLibrary, SUPPORT_PUBLIC_NAMES, supportExports } from "./support";
-import { emitTypeParams, JS_INTEROP, JS_INTEROP_UNSAFE, JsEmitContext } from "./types";
+import { emitTypeParams, JS_INTEROP, JS_INTEROP_UNSAFE, JsEmitContext, jsMapping } from "./types";
 
 const TYPE_DEFINITIONS_HEADER = [
   "// " + "-".repeat(75),
@@ -129,13 +129,21 @@ function reachableMinted(
   return minted.filter(({ facet }) => words.has(index.dartNameOf(facet)));
 }
 
+const hasJsInteropHostMapping = (identity: import("@ir/type").IRHostTypeIdentity): boolean =>
+  jsMapping(identity) !== undefined;
+
 export function createJsInteropBackend(options: JsInteropOptions = {}): Backend {
   return {
     id: "js_interop",
     renderLibraries(inputs: readonly LibraryInput[], session?: RenderSession): Map<string, RenderedLibrary> {
       if (inputs.length === 0) return new Map();
       const topLevelNames = allocatePublicTopLevelNames(inputs[0].program.symbols);
-      const index = new ProgramIndex(inputs[0].program.symbols, inputs[0].outputPathOfFile, topLevelNames);
+      const index = new ProgramIndex(
+        inputs[0].program.symbols,
+        inputs[0].outputPathOfFile,
+        topLevelNames,
+        hasJsInteropHostMapping,
+      );
       const routes = planRoutes(inputs[0].program, options.jsRoot);
       const drafts = new Map<string, LibraryDraft>();
       for (const input of inputs) {
@@ -286,11 +294,13 @@ function renderLibrary(input: LibraryInput, index: ProgramIndex, options: JsInte
   const interop = `import '${JS_INTEROP}';`;
   const unsafe = `import '${JS_INTEROP_UNSAFE}';`;
   // A library of re-exports and aliases alone names nothing from dart:js_interop;
-  // strip comment lines so doc text mentioning `@JS(` or `.toJS` never forces an unused import.
+  // strip comment lines and string literals so docs or const-enum strings mentioning
+  // `@JS(` or `.toJS` never force an unused import (REL-014).
   const codeOnly = finished.body
     .split("\n")
     .filter((line) => !line.trimStart().startsWith("//"))
-    .join("\n");
+    .join("\n")
+    .replace(/'(?:[^'\\]|\\.)*'|"(?:[^"\\]|\\.)*"/g, " ");
   const usesInterop =
     context.needs.unsafe || finished.imports.includes(interop) || /@JS\(|\.toJS\b|\.toDart/.test(codeOnly);
   const imports = [
@@ -358,9 +368,9 @@ function emitFacet(facet: SymbolFacet, context: JsEmitContext, fqn: string): Emi
   const scoped: JsEmitContext = { ...context, currentFQN: fqn };
   switch (facet.ir.kind) {
     case IRDeclKind.Class:
-      return sdkAugmentation(facet) ? emitAugmentation(facet, scoped) : emitClass(facet, scoped);
+      return sdkAugmentation(facet, hasJsInteropHostMapping) ? emitAugmentation(facet, scoped) : emitClass(facet, scoped);
     case IRDeclKind.Interface:
-      return sdkAugmentation(facet) ? emitAugmentation(facet, scoped) : emitInterface(facet, scoped);
+      return sdkAugmentation(facet, hasJsInteropHostMapping) ? emitAugmentation(facet, scoped) : emitInterface(facet, scoped);
     case IRDeclKind.Function:
       return emitFunction(facet, scoped);
     case IRDeclKind.Variable:

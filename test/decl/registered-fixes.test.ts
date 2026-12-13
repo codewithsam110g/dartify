@@ -61,4 +61,29 @@ describe("registered fixes without a test until HG-8 (CA-23)", () => {
       rmSync(root, { recursive: true, force: true });
     }
   });
+
+  test("REL-012: NonNullable<void> | null does not emit illegal void?", async () => {
+    const content = await dart(
+      "export declare function nn(x: NonNullable<void> | null, y?: NonNullable<void>): void;\n",
+    );
+    expect(content).not.toContain("void?");
+    expect(content).toContain("external void nn(void x, [void y]);");
+  });
+
+  test("REL-006: token-prefixed unsafe top-level function still registers its declared name so SDK imports qualify", async () => {
+    const root = mkdtempSync(join(tmpdir(), "dartify-rel006-"));
+    try {
+      const file = join(root, "win.d.ts");
+      writeFileSync(
+        file,
+        'declare function Window(): HTMLElement;\nexport { Window as "a.b" };\nexport declare function useWin(w: globalThis.Window): void;\n',
+      );
+      const report = await new Transpiler({ files: [file], outDir: join(root, "out"), jsRoot: "Root" }).render();
+      const [library] = [...report.files.values()];
+      expect(library.content).toContain("import 'dart:html' as html;");
+      expect(library.content).toContain("external void useWin(html.Window w);");
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
 });

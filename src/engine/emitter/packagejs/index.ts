@@ -25,7 +25,7 @@ import {
 } from "./declarations";
 import { isJsPropertyPath, jsPath } from "./declarations";
 import { LibraryPlan, siblingUri } from "./library";
-import { EXPORTS_MARKER } from "./markers";
+import { EXPORTS_MARKER, IMPORT_CLOSE, IMPORT_OPEN, IMPORT_SEP, SUPPORT_CLOSE, SUPPORT_OPEN } from "./markers";
 import { ProgramIndex, sdkAugmentation } from "./program";
 import { planPublicNames, ReExport } from "./publicNames";
 import { needsRuntimePath, planRoutes, RoutePlan, umdRootOf } from "./routes";
@@ -440,10 +440,16 @@ function emitFacet(
  * otherwise move the parameter list this scan looks for. `blockComment` never
  * lets one hold a closer or an opener, so `/* … *\/` is exactly one comment.
  */
+const IMPORT_TOKEN_RE = new RegExp(`${IMPORT_OPEN}\\d+${IMPORT_SEP}([^${IMPORT_CLOSE}]+)${IMPORT_CLOSE}`, "g");
+const SUPPORT_TOKEN_RE = new RegExp(`${SUPPORT_OPEN}\\d+${SUPPORT_CLOSE}`, "g");
+
 function declareTopLevel(plan: Pick<LibraryPlan, "declare">, emitted: string): void {
-  const line = emitted.replace(/\/\*.*?\*\//g, " ");
+  const line = emitted
+    .replace(/\/\*.*?\*\//g, " ")
+    .replace(IMPORT_TOKEN_RE, "$1")
+    .replace(SUPPORT_TOKEN_RE, "T");
   const patterns = [
-    /^(?:abstract )?class ([A-Za-z_$][\w$]*)/,
+    /^(?:abstract\s+)?(?:final\s+)?class ([A-Za-z_$][\w$]*)/,
     /^typedef ([A-Za-z_$][\w$]*)/,
     /^extension ([A-Za-z_$][\w$]*)/,
     /^external .*\bget ([A-Za-z_$][\w$]*);$/,

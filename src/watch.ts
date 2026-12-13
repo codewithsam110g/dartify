@@ -280,6 +280,7 @@ export class WatchSession {
         const observes =
           !tokens ||
           hasStarOrNamespaceExport(depState) ||
+          hasWildcardOrDefaultImport(depState) ||
           fresh.some((name) => tokens.has(name));
         if (!observes) continue;
         const newlyDelivered = addNames(propagatedNames, dependent, fresh);
@@ -780,6 +781,17 @@ function hasStarOrNamespaceExport(state: FileState | undefined): boolean {
   return state?.moduleExports.some((record) => record.kind === "star" || record.kind === "namespace") ?? false;
 }
 
+/** Whether `state` has a namespace (`import * as ns`) or default (`import x`) import whose local token differs from the exported name. */
+function hasWildcardOrDefaultImport(state: FileState | undefined): boolean {
+  return (
+    state?.moduleExports.some(
+      (record) =>
+        record.kind === "import" &&
+        record.bindings.some((binding) => binding.imported === "*" || binding.imported === "default"),
+    ) ?? false
+  );
+}
+
 function exportedNamesOf(records: readonly ModuleExportRecord[]): Set<string> {
   const out = new Set<string>();
   for (const record of records) {
@@ -814,6 +826,18 @@ function classOrInterfaceFqns(state: FileState): string[] {
  * whose right-hand side mentions an incoming name (D-16).
  */
 function forwardedThrough(state: FileState, incoming: ReadonlySet<string>): Set<string> {
+  // Translate upstream exported names through local import aliases (`import { Color as Shade }`,
+  // `import * as NS`, `import Def from …`) so re-exports and type aliases using the local name
+  // propagate onward (D-16, PLN-014, REL-008).
+  const effective = new Set<string>(incoming);
+  for (const record of state.moduleExports) {
+    if (record.kind !== "import") continue;
+    for (const binding of record.bindings) {
+      if (binding.imported === "*" || incoming.has(binding.imported)) {
+        effective.add(binding.local);
+      }
+    }
+  }
   const out = new Set<string>();
   for (const record of state.moduleExports) {
     if (record.kind === "star") {
@@ -823,13 +847,13 @@ function forwardedThrough(state: FileState, incoming: ReadonlySet<string>): Set<
     } else if (record.kind === "named") {
       for (const element of record.elements) {
         const local = element.propertyName ?? element.name;
-        if (incoming.has(local)) {
+        if (effective.has(local)) {
           out.add(element.name);
           out.add(local);
         }
       }
     } else if (record.kind === "assignment") {
-      if (incoming.has(record.expression)) {
+      if (effective.has(record.expression)) {
         out.add(record.expression);
         if (record.isDefault) out.add("default");
       }
@@ -839,7 +863,7 @@ function forwardedThrough(state: FileState, incoming: ReadonlySet<string>): Set<
     for (const symbol of group) {
       for (const facet of symbol.facets) {
         if (facet.ir.kind !== IRDeclKind.TypeAlias) continue;
-        if (facetReferencesAny(facet, incoming)) {
+        if (facetReferencesAny(facet, effective)) {
           out.add(facet.ir.name);
           if (facet.ir.dartName) out.add(facet.ir.dartName);
         }

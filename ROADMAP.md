@@ -1,9 +1,8 @@
 # Roadmap
 
-**The next release is `1.0.0`.** Its features are complete on
-`refactor/orchestration`. Before it is published, a hardening pass fixes the
-defects that two independent v1 release audits found (48 verified: 3 high,
-26 medium, 19 low) outside the gated corpora.
+**The next release is `1.0.0`.** Its features and hardening gate (HG-1–HG-8,
+plus the release audit fix round) are complete on `refactor/orchestration`.
+`--target js_interop` follows immediately as `1.1.0` on the `v2` branch.
 
 The engineering detail lives in [`docs/`](docs/README.md): milestone status in
 [`docs/roadmap.md`](docs/roadmap.md), decisions in
@@ -37,24 +36,23 @@ Measured results:
 | | |
 |---|---|
 | h3 | 0 analyzer errors/warnings; reproduces all 63 declarations of the js_facade_gen bindings h3 ships today |
-| Leaflet (2 libraries) | 0 errors/warnings |
+| Leaflet (3 libraries) | 0 errors/warnings |
 | three.js (420 libraries) | 0 errors/warnings |
 | js_facade_gen reference cases | 67/90 parity, 16 improved, 2 differ, 5 out of scope |
-| runtime | dart2js probe passes: overloads, rest args, constructors, renames, index operators, factories, promises |
+| runtime | dart2js probe passes: overloads, rest args, constructors, renames, index operators, factories, promises, `JSDate` |
 | end-to-end | Dart programs using the h3, three.js and Leaflet bindings produce the same results as the JavaScript libraries |
-| watch | rebuild after an edit: h3 ~35 ms, Leaflet ≤ 94 ms, three.js ~53 ms |
+| watch | rebuild after an edit (`pnpm bench`, HD-09): leaf edits 14–109 ms, three.js `Vector3.d.ts` core edit 0.12–0.73 s |
 
 ---
 
-## Before v1.0.0 — hardening
+## v1.0.0 hardening (complete)
 
-The gated corpora (h3, Leaflet, all 420 three.js libraries) are analyzer-clean
-and pass the end-to-end suite, but targeted probing found defects elsewhere:
-`Date` bound as `DateTime`, default and `export =` exports dispatching to the
-wrong JavaScript property, malformed input producing "successful" output, lost
-re-exports, watch-mode divergence, and name-legality and generic-fidelity
-errors. Every one is fixed, or explicitly accepted as a known issue, before the
-publish.
+The 48 verified findings of the v1 release audits plus the follow-up `VFY`/`PLN`
+defects went through briefs HG-1 to HG-8 on `refactor/orchestration`:
+`JSDate` for JavaScript `Date`, export-graph runtime paths (`--js-root` / UMD),
+fail-closed syntax errors and input validation, full name/text/URI legality,
+generic type environments, incremental watch state, SDK-validated
+`browserTypes.ts`, and e2e Node oracle checks. Every register row is closed.
 
 ## v1.0.0 — the drop-in replacement
 
@@ -73,18 +71,19 @@ What v1 does:
 - **Overloads, augmentation, generics, inheritance and `implements`**, lowered so
   dart2js dispatches correctly.
 - **Platform types by checker identity**: the reference tool's `dart:html`,
-  `dart:svg`, `dart:web_gl`, `dart:web_audio`, `dart:indexed_db`,
-  `dart:web_sql` and `dart:typed_data` registry, re-validated against the
-  current Dart SDK.
+  `dart:svg`, `dart:web_gl`, `dart:web_audio`, `dart:indexed_db` and
+  `dart:typed_data` registry (495 entries), validated against the current Dart
+  SDK by `pnpm browser-types` (`HD-10`, `HD-29`).
 - **Standard utilities stay valid Dart**: `Partial`/`Readonly`/`Required` lower
   to their argument; others (`Record`, `Omit`, …) are named fallbacks.
 
-## v2.0.0 — modern interop
+## v1.1.0 — modern interop (`--target js_interop`)
 
-A **`dart:js_interop` backend behind a CLI flag.** The backend seam
-(`src/engine/emitter/backend.ts`) consumes the same owned `LinkedProgram`; v2
-is a second backend, not a second compiler. Platform types will map to
-`package:web` instead of `dart:html`.
+A **`dart:js_interop` backend behind `--target js_interop`** (`v2` branch,
+additive over `1.0.0` so default `package:js` output stays byte-identical). The
+backend seam (`src/engine/emitter/backend.ts`) consumes the same owned
+`LinkedProgram`; platform types map to `package:web` instead of `dart:html`, and
+generated bindings compile under both `dart2js` and `dart2wasm`.
 
 ## Later
 

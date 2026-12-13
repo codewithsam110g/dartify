@@ -200,7 +200,7 @@ release is withdrawn, are in
 - Brackets in a type constraint's source text no longer hide a function from
   its library's public names.
 - Every Dart name is allocated against the names Dart itself declares (HG-6,
-  HD-28 pending): a member named `hashCode`, `runtimeType`, `noSuchMethod`,
+  HD-28): a member named `hashCode`, `runtimeType`, `noSuchMethod`,
   `toString` (unless a valid override), like its owner, or (instance only)
   `call` binds as `JS$name` through the class's extension; such static and
   enum members become `Owner_JS$name` accessors (`CA-04`, `CA-05`,

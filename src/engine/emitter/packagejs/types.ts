@@ -794,6 +794,9 @@ function host(type: IRType, identity: IRHostTypeIdentity, context: EmitContext):
       case "NonNullable":
         if (args[0]) {
           const inner = emit(args[0], context);
+          if (inner.text === "void" || inner.text === "dynamic" || (inner.admitsNull && !inner.text.endsWith("?"))) {
+            return inner;
+          }
           return nullable(plain(stripNullable(inner.text)), type.isNullable);
         }
         break;

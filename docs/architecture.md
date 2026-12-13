@@ -106,10 +106,11 @@ libraries whose fingerprints changed; the contract is differential (D-16).
 
 ## Known gaps
 
-The open findings of the v1 release audits (48 verified defects: 3 high, 26 medium, 19 low) and the pre-D3 open
-findings are tracked in the hardening register, [hardening/findings.md](hardening/findings.md), and fixed by the
-hardening gate before the `1.0.0` publish (D-30). The largest clusters: module/export identity, input-boundary
-reporting, name and text legality after allocation, type and class fidelity, incremental state, and tooling/CI/docs.
+The 48 verified findings of the v1 release audits and all follow-up `VFY`/`PLN`
+findings are closed in [hardening/findings.md](hardening/findings.md) (`0` Open;
+the 19 deferred risks/suggestions in [issues.md](issues.md) are documented as
+known limitations in `README.md`).
 
-Planned beyond v1: checker evaluation of utility and mapped types (`Record`, `Omit`, `Pick`) so named fallbacks can
-resolve to precise shapes; emitting external-module augmentations (modeled and visibly suppressed today).
+Planned beyond `1.0.0` / `1.1.0`: checker evaluation of utility and mapped types
+(`Record`, `Omit`, `Pick`) so named fallbacks can resolve to precise shapes;
+emitting external-module augmentations (modeled and visibly suppressed today).

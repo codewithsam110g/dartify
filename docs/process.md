@@ -166,7 +166,7 @@ the amount of code it writes.
   corpus, ~4–5 min) runs once when a gate or milestone closes, not every round. CI (`.github/workflows/ci.yml`) runs
   `tsc`, `test`, `build`, `test:coverage`, `test:incremental`, `test:dart` and `test:e2e` on every push.
 - **Current gate counts** (re-measured at every milestone close; drift is a finding — `CA-21`; last measured
-  2026-12-13, post-HG-8): suite 860 passed /
+  2026-12-13, post-audit-03 v1 fix round): suite 862 passed /
   24 skipped (`test/cli.test.ts` bundles the CLI into the git-ignored `output/` and spawns it, ~1 s; the skips are the
   opt-in tiers run by their own commands: Dart gate 15, e2e 3, S2 2, S3 2, stress 1, the three.js watch sequence 1;
   the unreadable-file test also skips when run as root); e2e 3/3; incremental 19/19; S2 2/2; S3 2/2; S4 54/54; S5 fixture

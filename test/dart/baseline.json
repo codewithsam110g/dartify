@@ -1,0 +1,55 @@
+{
+  "comment": "Exact categorized `dart analyze` result per fixture set (Dart SDK 3.13, package:js 0.6.7). CI pins dart-lang/setup-dart to SDK 3.13.7 in .github/workflows/ci.yml; bump that pin and this baseline together (HD-08). Every non-empty entry is the accepted `dart:html`/`dart:svg` deprecation info: v1 deliberately targets package:js and dart:html (see docs/decisions.md D-05). Any new category or count change fails `pnpm test:dart`.",
+  "sets": {
+    "h3": {},
+    "leaflet": {
+      "INFO DEPRECATED_MEMBER_USE": 2
+    },
+    "s5": {},
+    "synthetic": {},
+    "legacy": {
+      "INFO DEPRECATED_MEMBER_USE": 2
+    },
+    "three": {
+      "INFO DEPRECATED_MEMBER_USE": 37
+    },
+    "runtime": {},
+    "conformance": {
+      "INFO DEPRECATED_MEMBER_USE": 3
+    },
+    "exports": {},
+    "barrels": {},
+    "ambient": {},
+    "ambient_rooted": {},
+    "globals_merge": {},
+    "globals_augment": {
+      "INFO DEPRECATED_MEMBER_USE": 1
+    },
+    "globals_core": {},
+    "globals_companion": {
+      "INFO DEPRECATED_MEMBER_USE": 1
+    },
+    "globals_redeclared": {},
+    "globals_split": {
+      "INFO DEPRECATED_MEMBER_USE": 1
+    },
+    "runtime_shared": {},
+    "dates_inline": {},
+    "dates_shared": {},
+    "dates_augment": {},
+    "construction": {},
+    "generics": {},
+    "generics_augment": {},
+    "names": {},
+    "consumers": {},
+    "generic_consumers": {},
+    "text_hostile": {},
+    "text_hostile_root": {},
+    "text_keys": {},
+    "text_jsutil": {},
+    "text_jsutil_root": {},
+    "text_jsroutes": {},
+    "text_jsroutes_root": {},
+    "text_consumers": {}
+  }
+}

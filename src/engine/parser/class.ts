@@ -1,5 +1,5 @@
 import * as ts from "ts-morph";
-import { IRClass, IRConstructor } from "@ir/class";
+import { IRClass } from "@ir/class";
 import {
   IRGetAccessor,
   IRIndexSignatures,
@@ -7,144 +7,147 @@ import {
   IRProperties,
   IRSetAccessor,
 } from "@ir/interface";
-import { IRParameter } from "@ir/function";
-import { parseType } from "@typeParser//type";
+import { parseType } from "@typeParser/type";
 import { IRDeclKind } from "@ir/index";
+import { declarationParseContext, ParseContext } from "./context";
+import { bindingNameOf } from "./propertyKey";
+import {
+  declarationModifiersOf,
+  nodeMetadata,
+  visibilityOf,
+} from "./metadata";
+import {
+  parseConstructSignature,
+  parseParameter,
+  parseParameters,
+  parseTypeParameters,
+} from "./signature";
 
-export function parseClass(classDecl: ts.ClassDeclaration): IRClass {
-  let name = classDecl.getName() || "";
-  let extenders = classDecl.getExtends()?.getText();
-  let implementers = classDecl.getImplements().map((impl) => impl.getText());
-  let isAbstract = classDecl.isAbstract();
-  let typeParams = classDecl.getTypeParameters().map((tp) => tp.getName());
-
-  // Properties
-  let properties: IRProperties[] = [];
-  for (let prop of classDecl.getProperties()) {
-    let name = prop.getName();
-    let type = parseType(prop.getTypeNode());
-    let isReadonly = prop.isReadonly();
-    let isOptional = prop.hasQuestionToken();
-    let isStatic = prop.isStatic();
-
-    properties.push({
-      name,
-      type,
-      isReadonly,
-      isOptional,
-      isStatic,
+export function parseClass(
+  declaration: ts.ClassDeclaration,
+  context: ParseContext = declarationParseContext(
+    declaration,
+    declaration.getName() ?? "default",
+  ),
+): IRClass {
+  const extendsNode = declaration.getExtends();
+  const properties: IRProperties[] = declaration
+    .getProperties()
+    .map((node, index) => {
+      const memberContext = context.child(
+        `property_${index}_${node.getName()}`,
+      );
+      return {
+        ...nodeMetadata(node),
+        ...bindingNameOf(node),
+        type: parseType(node.getTypeNode(), 0, memberContext),
+        isReadonly: node.isReadonly(),
+        isOptional: node.hasQuestionToken(),
+        isStatic: node.isStatic(),
+        isAbstract: node.isAbstract(),
+        visibility: visibilityOf(node),
+      };
     });
-  }
 
-  // Methods
-  let methods: IRMethod[] = [];
-  for (let method of classDecl.getMethods()) {
-    let name = method.getName();
-    let parameters: IRParameter[] = [];
-    let returnType = parseType(method.getReturnTypeNode());
-    let returnTypeNode = method.getReturnTypeNode();
-    let isOptional = method.hasQuestionToken();
-    let isStatic = method.isStatic();
+  const methods: IRMethod[] = declaration.getMethods().map((node, index) => {
+    const memberContext = context.child(`method_${index}_${node.getName()}`);
+    return {
+      ...nodeMetadata(node),
+      ...bindingNameOf(node),
+      typeParams: parseTypeParameters(node, memberContext),
+      parameters: parseParameters(node, memberContext),
+      returnType: parseType(
+        node.getReturnTypeNode(),
+        0,
+        memberContext.child("return"),
+      ),
+      isOptional: node.hasQuestionToken(),
+      isStatic: node.isStatic(),
+      isAbstract: node.isAbstract(),
+      visibility: visibilityOf(node),
+    };
+  });
 
-    for (let param of method.getParameters()) {
-      // Do not parse `this` param
-      if (param.getNameNode().getKind() === ts.SyntaxKind.ThisKeyword) continue;
+  const constructors = declaration.getConstructors().map((node, index) =>
+    parseConstructSignature(
+      node,
+      context.child(`constructor_${index}`),
+      false,
+    ),
+  );
 
-      let name = param.getName();
-      let type = parseType(param.getTypeNode());
-      let isOptional = param.isOptional();
-      let isRest = param.isRestParameter();
-      parameters.push({
-        name: name,
-        type: type,
-        isOptional: isOptional,
-        isRest: isRest,
-      });
-    }
-    methods.push({
-      name,
-      parameters,
-      returnType,
-      isOptional,
-      isStatic,
+  const getAccessors: IRGetAccessor[] = declaration
+    .getGetAccessors()
+    .map((node, index) => {
+      const memberContext = context.child(`getter_${index}_${node.getName()}`);
+      return {
+        ...nodeMetadata(node),
+        ...bindingNameOf(node),
+        type: parseType(
+          node.getReturnTypeNode(),
+          0,
+          memberContext.child("return"),
+        ),
+        isStatic: node.isStatic(),
+        isAbstract: node.isAbstract(),
+        visibility: visibilityOf(node),
+      };
     });
-  }
 
-  // Constructors
-  let constructors: IRConstructor[] = [];
-  for (let constructor of classDecl.getConstructors()) {
-    let parameters: IRParameter[] = [];
-    let jsDoc =
-      constructor
-        .getJsDocs()
-        .map((doc) => doc.getText())
-        .join("\n") || undefined;
-
-    for (let param of constructor.getParameters()) {
-      // Do not parse `this` param
-      if (param.getNameNode().getKind() === ts.SyntaxKind.ThisKeyword) continue;
-
-      let name = param.getName();
-      let type = parseType(param.getTypeNode());
-      let isOptional = param.isOptional();
-      let isRest = param.isRestParameter();
-      parameters.push({
-        name: name,
-        type: type,
-        isOptional: isOptional,
-        isRest: isRest,
-      });
-    }
-    constructors.push({
-      parameters,
-      jsDoc,
+  const setAccessors: IRSetAccessor[] = declaration
+    .getSetAccessors()
+    .map((node, index) => {
+      const memberContext = context.child(`setter_${index}_${node.getName()}`);
+      return {
+        ...nodeMetadata(node),
+        ...bindingNameOf(node),
+        parameter: parseParameter(node.getParameters()[0], memberContext),
+        isStatic: node.isStatic(),
+        isAbstract: node.isAbstract(),
+        visibility: visibilityOf(node),
+      };
     });
-  }
 
-  // Get Accessors
-  let getAccessors: IRGetAccessor[] = [];
-  for (let ga of classDecl.getGetAccessors()) {
-    let name = ga.getName();
-    let type = parseType(ga.getReturnTypeNode());
-    let isStatic = ga.isStatic();
-
-    getAccessors.push({
-      name,
-      type,
-      isStatic,
+  const indexSignatures: IRIndexSignatures[] = declaration
+    .getChildrenOfKind(ts.SyntaxKind.IndexSignature)
+    .map((node, index) => {
+      const memberContext = context.child(`indexSig_${index}`);
+      return {
+        ...nodeMetadata(node),
+        keyType: parseType(
+          node.getKeyTypeNode(),
+          0,
+          memberContext.child("key"),
+        ),
+        valueType: parseType(
+          node.getReturnTypeNode(),
+          0,
+          memberContext.child("value"),
+        ),
+        isReadonly: node.isReadonly(),
+      };
     });
-  }
-
-  // Set Accessors
-  let setAccessors: IRSetAccessor[] = [];
-  for (let sa of classDecl.getSetAccessors()) {
-    let name = sa.getName();
-    let param = sa.getParameters()[0];
-    let isStatic = sa.isStatic();
-    setAccessors.push({
-      name: name,
-      parameter: {
-        name: param.getName(),
-        type: parseType(param.getTypeNode()),
-        isOptional: param.hasQuestionToken(),
-        isRest: param.isRestParameter(),
-      },
-      isStatic,
-    });
-  }
-
 
   return {
+    ...nodeMetadata(declaration),
     kind: IRDeclKind.Class,
-    name,
-    extends: extenders,
-    implements: implementers,
-    isAbstract,
-    typeParams,
+    modifiers: declarationModifiersOf(declaration),
+    name: declaration.getName() ?? "default",
+    extends: extendsNode
+      ? parseType(extendsNode, 0, context.child("extends"))
+      : undefined,
+    implements: declaration
+      .getImplements()
+      .map((heritage, index) =>
+        parseType(heritage, 0, context.child(`implements_${index}`)),
+      ),
+    isAbstract: declaration.isAbstract(),
+    typeParams: parseTypeParameters(declaration, context),
     constructors,
     properties,
     methods,
     getAccessors,
     setAccessors,
+    indexSignatures,
   };
 }

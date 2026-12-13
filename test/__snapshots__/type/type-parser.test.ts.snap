@@ -5,14 +5,56 @@ exports[`Type Parser Snapshot Test > Array - Array<T> 1`] = `
   "genericArgs": [
     {
       "genericArgs": [],
+      "host": {
+        "family": "typescript",
+        "libraries": [
+          "lib.es2015.core.d.ts",
+          "lib.es2015.iterable.d.ts",
+          "lib.es2015.symbol.wellknown.d.ts",
+          "lib.es2017.string.d.ts",
+          "lib.es2019.string.d.ts",
+          "lib.es2020.string.d.ts",
+          "lib.es2021.string.d.ts",
+          "lib.es2022.string.d.ts",
+          "lib.es2024.string.d.ts",
+          "lib.es5.d.ts",
+        ],
+        "qualifiedName": "String",
+      },
       "isNullable": false,
       "kind": "typeReference",
+      "loc": {
+        "column": 22,
+        "file": "<virtual>",
+        "line": 1,
+      },
       "name": "String",
+      "originalText": "String",
     },
   ],
+  "host": {
+    "family": "typescript",
+    "libraries": [
+      "lib.es2015.core.d.ts",
+      "lib.es2015.iterable.d.ts",
+      "lib.es2015.symbol.wellknown.d.ts",
+      "lib.es2016.array.include.d.ts",
+      "lib.es2019.array.d.ts",
+      "lib.es2022.array.d.ts",
+      "lib.es2023.array.d.ts",
+      "lib.es5.d.ts",
+    ],
+    "qualifiedName": "Array",
+  },
   "isNullable": false,
   "kind": "typeReference",
+  "loc": {
+    "column": 16,
+    "file": "<virtual>",
+    "line": 1,
+  },
   "name": "Array",
+  "originalText": "Array<String>",
 }
 `;
 
@@ -21,11 +63,23 @@ exports[`Type Parser Snapshot Test > Array - T[] 1`] = `
   "elementType": {
     "isNullable": false,
     "kind": "string",
+    "loc": {
+      "column": 16,
+      "file": "<virtual>",
+      "line": 1,
+    },
     "name": "string",
+    "originalText": "string",
   },
   "isNullable": false,
   "kind": "array",
+  "loc": {
+    "column": 16,
+    "file": "<virtual>",
+    "line": 1,
+  },
   "name": "array",
+  "originalText": "string[]",
 }
 `;
 
@@ -34,23 +88,47 @@ exports[`Type Parser Snapshot Test > Complex Array T 1`] = `
   "elementType": {
     "isNullable": false,
     "kind": "union",
+    "loc": {
+      "column": 16,
+      "file": "<virtual>",
+      "line": 1,
+    },
     "name": "union",
+    "originalText": "(string | number)",
     "unionTypes": [
       {
         "isNullable": false,
         "kind": "string",
+        "loc": {
+          "column": 17,
+          "file": "<virtual>",
+          "line": 1,
+        },
         "name": "string",
+        "originalText": "string",
       },
       {
         "isNullable": false,
         "kind": "number",
+        "loc": {
+          "column": 26,
+          "file": "<virtual>",
+          "line": 1,
+        },
         "name": "number",
+        "originalText": "number",
       },
     ],
   },
   "isNullable": false,
   "kind": "array",
+  "loc": {
+    "column": 16,
+    "file": "<virtual>",
+    "line": 1,
+  },
   "name": "array",
+  "originalText": "(string | number)[]",
 }
 `;
 
@@ -58,17 +136,35 @@ exports[`Type Parser Snapshot Test > Complex Union - A | B | undef 1`] = `
 {
   "isNullable": true,
   "kind": "union",
+  "loc": {
+    "column": 16,
+    "file": "<virtual>",
+    "line": 1,
+  },
   "name": "union",
+  "originalText": "string | number | undefined",
   "unionTypes": [
     {
       "isNullable": false,
       "kind": "string",
+      "loc": {
+        "column": 16,
+        "file": "<virtual>",
+        "line": 1,
+      },
       "name": "string",
+      "originalText": "string",
     },
     {
       "isNullable": false,
       "kind": "number",
+      "loc": {
+        "column": 25,
+        "file": "<virtual>",
+        "line": 1,
+      },
       "name": "number",
+      "originalText": "number",
     },
   ],
 }
@@ -78,17 +174,35 @@ exports[`Type Parser Snapshot Test > Complex Union - A | B 1`] = `
 {
   "isNullable": false,
   "kind": "union",
+  "loc": {
+    "column": 16,
+    "file": "<virtual>",
+    "line": 1,
+  },
   "name": "union",
+  "originalText": "string | number",
   "unionTypes": [
     {
       "isNullable": false,
       "kind": "string",
+      "loc": {
+        "column": 16,
+        "file": "<virtual>",
+        "line": 1,
+      },
       "name": "string",
+      "originalText": "string",
     },
     {
       "isNullable": false,
       "kind": "number",
+      "loc": {
+        "column": 25,
+        "file": "<virtual>",
+        "line": 1,
+      },
       "name": "number",
+      "originalText": "number",
     },
   ],
 }
@@ -98,34 +212,69 @@ exports[`Type Parser Snapshot Test > Functions - Optional Parameter 1`] = `
 {
   "isNullable": false,
   "kind": "function",
+  "loc": {
+    "column": 16,
+    "file": "<virtual>",
+    "line": 1,
+  },
   "name": "function",
+  "originalText": "(a: string, b?: number) => void",
   "parameters": [
     {
       "isOptional": false,
-      "isRestParameter": false,
+      "isRest": false,
+      "loc": {
+        "column": 17,
+        "file": "<virtual>",
+        "line": 1,
+      },
       "name": "a",
       "type": {
         "isNullable": false,
         "kind": "string",
+        "loc": {
+          "column": 20,
+          "file": "<virtual>",
+          "line": 1,
+        },
         "name": "string",
+        "originalText": "string",
       },
     },
     {
-      "isOptional": false,
-      "isRestParameter": false,
+      "isOptional": true,
+      "isRest": false,
+      "loc": {
+        "column": 28,
+        "file": "<virtual>",
+        "line": 1,
+      },
       "name": "b",
       "type": {
         "isNullable": false,
         "kind": "number",
+        "loc": {
+          "column": 32,
+          "file": "<virtual>",
+          "line": 1,
+        },
         "name": "number",
+        "originalText": "number",
       },
     },
   ],
   "returnType": {
     "isNullable": false,
     "kind": "void",
+    "loc": {
+      "column": 43,
+      "file": "<virtual>",
+      "line": 1,
+    },
     "name": "void",
+    "originalText": "void",
   },
+  "typeParams": [],
 }
 `;
 
@@ -133,24 +282,48 @@ exports[`Type Parser Snapshot Test > Functions - Params: 1, no return 1`] = `
 {
   "isNullable": false,
   "kind": "function",
+  "loc": {
+    "column": 16,
+    "file": "<virtual>",
+    "line": 1,
+  },
   "name": "function",
+  "originalText": "(a: string) => void",
   "parameters": [
     {
       "isOptional": false,
-      "isRestParameter": false,
+      "isRest": false,
+      "loc": {
+        "column": 17,
+        "file": "<virtual>",
+        "line": 1,
+      },
       "name": "a",
       "type": {
         "isNullable": false,
         "kind": "string",
+        "loc": {
+          "column": 20,
+          "file": "<virtual>",
+          "line": 1,
+        },
         "name": "string",
+        "originalText": "string",
       },
     },
   ],
   "returnType": {
     "isNullable": false,
     "kind": "void",
+    "loc": {
+      "column": 31,
+      "file": "<virtual>",
+      "line": 1,
+    },
     "name": "void",
+    "originalText": "void",
   },
+  "typeParams": [],
 }
 `;
 
@@ -158,24 +331,118 @@ exports[`Type Parser Snapshot Test > Functions - Params: 1, return 1`] = `
 {
   "isNullable": false,
   "kind": "function",
+  "loc": {
+    "column": 16,
+    "file": "<virtual>",
+    "line": 1,
+  },
   "name": "function",
+  "originalText": "(a: string) => number",
   "parameters": [
     {
       "isOptional": false,
-      "isRestParameter": false,
+      "isRest": false,
+      "loc": {
+        "column": 17,
+        "file": "<virtual>",
+        "line": 1,
+      },
       "name": "a",
       "type": {
         "isNullable": false,
         "kind": "string",
+        "loc": {
+          "column": 20,
+          "file": "<virtual>",
+          "line": 1,
+        },
         "name": "string",
+        "originalText": "string",
       },
     },
   ],
   "returnType": {
     "isNullable": false,
     "kind": "number",
+    "loc": {
+      "column": 31,
+      "file": "<virtual>",
+      "line": 1,
+    },
     "name": "number",
+    "originalText": "number",
   },
+  "typeParams": [],
+}
+`;
+
+exports[`Type Parser Snapshot Test > Functions - Required Parameters 1`] = `
+{
+  "isNullable": false,
+  "kind": "function",
+  "loc": {
+    "column": 16,
+    "file": "<virtual>",
+    "line": 1,
+  },
+  "name": "function",
+  "originalText": "(a: string, b: number) => void",
+  "parameters": [
+    {
+      "isOptional": false,
+      "isRest": false,
+      "loc": {
+        "column": 17,
+        "file": "<virtual>",
+        "line": 1,
+      },
+      "name": "a",
+      "type": {
+        "isNullable": false,
+        "kind": "string",
+        "loc": {
+          "column": 20,
+          "file": "<virtual>",
+          "line": 1,
+        },
+        "name": "string",
+        "originalText": "string",
+      },
+    },
+    {
+      "isOptional": false,
+      "isRest": false,
+      "loc": {
+        "column": 28,
+        "file": "<virtual>",
+        "line": 1,
+      },
+      "name": "b",
+      "type": {
+        "isNullable": false,
+        "kind": "number",
+        "loc": {
+          "column": 31,
+          "file": "<virtual>",
+          "line": 1,
+        },
+        "name": "number",
+        "originalText": "number",
+      },
+    },
+  ],
+  "returnType": {
+    "isNullable": false,
+    "kind": "void",
+    "loc": {
+      "column": 42,
+      "file": "<virtual>",
+      "line": 1,
+    },
+    "name": "void",
+    "originalText": "void",
+  },
+  "typeParams": [],
 }
 `;
 
@@ -183,39 +450,80 @@ exports[`Type Parser Snapshot Test > Functions - Rest Parameter 1`] = `
 {
   "isNullable": false,
   "kind": "function",
+  "loc": {
+    "column": 16,
+    "file": "<virtual>",
+    "line": 1,
+  },
   "name": "function",
+  "originalText": "(a: string, ...args:number[]) => number",
   "parameters": [
     {
       "isOptional": false,
-      "isRestParameter": false,
+      "isRest": false,
+      "loc": {
+        "column": 17,
+        "file": "<virtual>",
+        "line": 1,
+      },
       "name": "a",
       "type": {
         "isNullable": false,
         "kind": "string",
+        "loc": {
+          "column": 20,
+          "file": "<virtual>",
+          "line": 1,
+        },
         "name": "string",
+        "originalText": "string",
       },
     },
     {
       "isOptional": true,
-      "isRestParameter": true,
+      "isRest": true,
+      "loc": {
+        "column": 28,
+        "file": "<virtual>",
+        "line": 1,
+      },
       "name": "args",
       "type": {
         "elementType": {
           "isNullable": false,
           "kind": "number",
+          "loc": {
+            "column": 36,
+            "file": "<virtual>",
+            "line": 1,
+          },
           "name": "number",
+          "originalText": "number",
         },
         "isNullable": false,
         "kind": "array",
+        "loc": {
+          "column": 36,
+          "file": "<virtual>",
+          "line": 1,
+        },
         "name": "array",
+        "originalText": "number[]",
       },
     },
   ],
   "returnType": {
     "isNullable": false,
     "kind": "number",
+    "loc": {
+      "column": 49,
+      "file": "<virtual>",
+      "line": 1,
+    },
     "name": "number",
+    "originalText": "number",
   },
+  "typeParams": [],
 }
 `;
 
@@ -225,17 +533,45 @@ exports[`Type Parser Snapshot Test > Generics - Map<K, V> 1`] = `
     {
       "isNullable": false,
       "kind": "string",
+      "loc": {
+        "column": 20,
+        "file": "<virtual>",
+        "line": 1,
+      },
       "name": "string",
+      "originalText": "string",
     },
     {
       "isNullable": false,
       "kind": "number",
+      "loc": {
+        "column": 28,
+        "file": "<virtual>",
+        "line": 1,
+      },
       "name": "number",
+      "originalText": "number",
     },
   ],
+  "host": {
+    "family": "typescript",
+    "libraries": [
+      "lib.es2015.collection.d.ts",
+      "lib.es2015.iterable.d.ts",
+      "lib.es2015.symbol.wellknown.d.ts",
+      "lib.esnext.collection.d.ts",
+    ],
+    "qualifiedName": "Map",
+  },
   "isNullable": false,
   "kind": "typeReference",
+  "loc": {
+    "column": 16,
+    "file": "<virtual>",
+    "line": 1,
+  },
   "name": "Map",
+  "originalText": "Map<string, number>",
 }
 `;
 
@@ -245,12 +581,35 @@ exports[`Type Parser Snapshot Test > Generics - Promise<T> 1`] = `
     {
       "isNullable": false,
       "kind": "string",
+      "loc": {
+        "column": 24,
+        "file": "<virtual>",
+        "line": 1,
+      },
       "name": "string",
+      "originalText": "string",
     },
   ],
+  "host": {
+    "family": "typescript",
+    "libraries": [
+      "lib.es2015.iterable.d.ts",
+      "lib.es2015.promise.d.ts",
+      "lib.es2015.symbol.wellknown.d.ts",
+      "lib.es2018.promise.d.ts",
+      "lib.es5.d.ts",
+    ],
+    "qualifiedName": "Promise",
+  },
   "isNullable": false,
   "kind": "typeReference",
+  "loc": {
+    "column": 16,
+    "file": "<virtual>",
+    "line": 1,
+  },
   "name": "Promise",
+  "originalText": "Promise<string>",
 }
 `;
 
@@ -258,7 +617,13 @@ exports[`Type Parser Snapshot Test > Primitives - Bool 1`] = `
 {
   "isNullable": false,
   "kind": "boolean",
+  "loc": {
+    "column": 16,
+    "file": "<virtual>",
+    "line": 1,
+  },
   "name": "boolean",
+  "originalText": "boolean",
 }
 `;
 
@@ -266,7 +631,13 @@ exports[`Type Parser Snapshot Test > Primitives - Number 1`] = `
 {
   "isNullable": false,
   "kind": "number",
+  "loc": {
+    "column": 16,
+    "file": "<virtual>",
+    "line": 1,
+  },
   "name": "number",
+  "originalText": "number",
 }
 `;
 
@@ -274,7 +645,13 @@ exports[`Type Parser Snapshot Test > Primitives - String 1`] = `
 {
   "isNullable": false,
   "kind": "string",
+  "loc": {
+    "column": 16,
+    "file": "<virtual>",
+    "line": 1,
+  },
   "name": "string",
+  "originalText": "string",
 }
 `;
 
@@ -282,61 +659,77 @@ exports[`Type Parser Snapshot Test > Primitives - void 1`] = `
 {
   "isNullable": false,
   "kind": "void",
+  "loc": {
+    "column": 16,
+    "file": "<virtual>",
+    "line": 1,
+  },
   "name": "void",
+  "originalText": "void",
 }
 `;
 
 exports[`Type Parser Snapshot Test > Type References - basic 1`] = `
 {
   "genericArgs": [],
+  "host": {
+    "family": "typescript",
+    "libraries": [
+      "lib.dom.d.ts",
+    ],
+    "qualifiedName": "HTMLElement",
+  },
   "isNullable": false,
   "kind": "typeReference",
+  "loc": {
+    "column": 16,
+    "file": "<virtual>",
+    "line": 1,
+  },
   "name": "HTMLElement",
+  "originalText": "HTMLElement",
 }
 `;
 
 exports[`Type Parser Snapshot Test > Union - String? 1 1`] = `
 {
   "isNullable": true,
-  "kind": "union",
-  "name": "union",
-  "unionTypes": [
-    {
-      "isNullable": false,
-      "kind": "string",
-      "name": "string",
-    },
-  ],
+  "kind": "string",
+  "loc": {
+    "column": 16,
+    "file": "<virtual>",
+    "line": 1,
+  },
+  "name": "string",
+  "originalText": "string | null",
 }
 `;
 
 exports[`Type Parser Snapshot Test > Union - String? 2 1`] = `
 {
   "isNullable": true,
-  "kind": "union",
-  "name": "union",
-  "unionTypes": [
-    {
-      "isNullable": false,
-      "kind": "string",
-      "name": "string",
-    },
-  ],
+  "kind": "string",
+  "loc": {
+    "column": 16,
+    "file": "<virtual>",
+    "line": 1,
+  },
+  "name": "string",
+  "originalText": "string | undefined",
 }
 `;
 
 exports[`Type Parser Snapshot Test > Union - String? 3 1`] = `
 {
   "isNullable": true,
-  "kind": "union",
-  "name": "union",
-  "unionTypes": [
-    {
-      "isNullable": false,
-      "kind": "string",
-      "name": "string",
-    },
-  ],
+  "kind": "string",
+  "loc": {
+    "column": 16,
+    "file": "<virtual>",
+    "line": 1,
+  },
+  "name": "string",
+  "originalText": "string | null | undefined",
 }
 `;
 
@@ -344,22 +737,46 @@ exports[`Type Parser Snapshot Test > tuple - [A, A, A] 1`] = `
 {
   "isNullable": false,
   "kind": "tuple",
+  "loc": {
+    "column": 16,
+    "file": "<virtual>",
+    "line": 1,
+  },
   "name": "tuple",
+  "originalText": "[string, string, string]",
   "tupleTypes": [
     {
       "isNullable": false,
       "kind": "string",
+      "loc": {
+        "column": 17,
+        "file": "<virtual>",
+        "line": 1,
+      },
       "name": "string",
+      "originalText": "string",
     },
     {
       "isNullable": false,
       "kind": "string",
+      "loc": {
+        "column": 25,
+        "file": "<virtual>",
+        "line": 1,
+      },
       "name": "string",
+      "originalText": "string",
     },
     {
       "isNullable": false,
       "kind": "string",
+      "loc": {
+        "column": 33,
+        "file": "<virtual>",
+        "line": 1,
+      },
       "name": "string",
+      "originalText": "string",
     },
   ],
 }
@@ -369,17 +786,35 @@ exports[`Type Parser Snapshot Test > tuple - [A, B] 1`] = `
 {
   "isNullable": false,
   "kind": "tuple",
+  "loc": {
+    "column": 16,
+    "file": "<virtual>",
+    "line": 1,
+  },
   "name": "tuple",
+  "originalText": "[string, number]",
   "tupleTypes": [
     {
       "isNullable": false,
       "kind": "string",
+      "loc": {
+        "column": 17,
+        "file": "<virtual>",
+        "line": 1,
+      },
       "name": "string",
+      "originalText": "string",
     },
     {
       "isNullable": false,
       "kind": "number",
+      "loc": {
+        "column": 25,
+        "file": "<virtual>",
+        "line": 1,
+      },
       "name": "number",
+      "originalText": "number",
     },
   ],
 }

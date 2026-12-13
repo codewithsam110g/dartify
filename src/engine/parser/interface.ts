@@ -7,147 +7,138 @@ import {
   IRProperties,
   IRSetAccessor,
 } from "@ir/interface";
-import { IRParameter } from "@ir/function";
-import { parseType } from "@typeParser//type";
+import { parseType } from "@typeParser/type";
 import { IRDeclKind } from "@ir/index";
+import { declarationParseContext, ParseContext } from "./context";
+import { bindingNameOf } from "./propertyKey";
+import { declarationModifiersOf, nodeMetadata } from "./metadata";
+import {
+  parseCallSignature,
+  parseConstructSignature,
+  parseParameter,
+  parseParameters,
+  parseTypeParameters,
+} from "./signature";
 
 export function parseInterface(
-  interfaceDecl: ts.InterfaceDeclaration,
+  declaration: ts.InterfaceDeclaration,
+  context: ParseContext = declarationParseContext(
+    declaration,
+    declaration.getName(),
+  ),
 ): IRInterface {
-  let name = interfaceDecl.getName();
-  let extenders = interfaceDecl.getExtends().map((e) => e.getText());
+  const properties: IRProperties[] = declaration
+    .getProperties()
+    .map((node, index) => {
+      const memberContext = context.child(
+        `property_${index}_${node.getName()}`,
+      );
+      return {
+        ...nodeMetadata(node),
+        ...bindingNameOf(node),
+        type: parseType(node.getTypeNode(), 0, memberContext),
+        isReadonly: node.isReadonly(),
+        isOptional: node.hasQuestionToken(),
+        isStatic: false,
+        isAbstract: false,
+      };
+    });
 
-  // Properties
-  let properties: IRProperties[] = [];
-  for (let prop of interfaceDecl.getProperties()) {
-    let name = prop.getName();
-    let type = parseType(prop.getTypeNode());
-    let isReadonly = prop.isReadonly();
-    let isOptional = prop.hasQuestionToken();
-
-    properties.push({
-      name,
-      type,
-      isReadonly,
-      isOptional,
+  const methods: IRMethod[] = declaration.getMethods().map((node, index) => {
+    const memberContext = context.child(`method_${index}_${node.getName()}`);
+    return {
+      ...nodeMetadata(node),
+      ...bindingNameOf(node),
+      typeParams: parseTypeParameters(node, memberContext),
+      parameters: parseParameters(node, memberContext),
+      returnType: parseType(
+        node.getReturnTypeNode(),
+        0,
+        memberContext.child("return"),
+      ),
+      isOptional: node.hasQuestionToken(),
       isStatic: false,
+      isAbstract: false,
+    };
+  });
+
+  const callSignatures = declaration
+    .getCallSignatures()
+    .map((node, index) =>
+      parseCallSignature(node, context.child(`call_${index}`)),
+    );
+
+  const constructSignatures = declaration
+    .getConstructSignatures()
+    .map((node, index) =>
+      parseConstructSignature(
+        node,
+        context.child(`constructor_${index}`),
+        true,
+      ),
+    );
+
+  const getAccessors: IRGetAccessor[] = declaration
+    .getGetAccessors()
+    .map((node, index) => {
+      const memberContext = context.child(`getter_${index}_${node.getName()}`);
+      return {
+        ...nodeMetadata(node),
+        ...bindingNameOf(node),
+        type: parseType(node.getReturnTypeNode(), 0, memberContext),
+        isStatic: false,
+        isAbstract: false,
+      };
     });
-  }
 
-  // Methods
-  let methods: IRMethod[] = [];
-  for (let method of interfaceDecl.getMethods()) {
-    let name = method.getName();
-    let parameters: IRParameter[] = [];
-    let returnType = parseType(method.getReturnTypeNode());
-    let returnTypeNode = method.getReturnTypeNode();
-    let isOptional = method.hasQuestionToken();
-
-    for (let param of method.getParameters()) {
-      // Do not parse `this` param
-      if (param.getNameNode().getKind() === ts.SyntaxKind.ThisKeyword) continue;
-
-      let name = param.getName();
-      let type = parseType(param.getTypeNode());
-      let isOptional = param.isOptional();
-      let isRest = param.isRestParameter();
-      parameters.push({
-        name: name,
-        type: type,
-        isOptional: isOptional,
-        isRest: isRest,
-      });
-    }
-    methods.push({
-      name,
-      parameters,
-      returnType,
-      isOptional,
-      isStatic: false,
+  const setAccessors: IRSetAccessor[] = declaration
+    .getSetAccessors()
+    .map((node, index) => {
+      const memberContext = context.child(`setter_${index}_${node.getName()}`);
+      return {
+        ...nodeMetadata(node),
+        ...bindingNameOf(node),
+        parameter: parseParameter(node.getParameters()[0], memberContext),
+        isStatic: false,
+        isAbstract: false,
+      };
     });
-  }
 
-  // Constructors
-  let constructors: IRMethod[] = [];
-  for (let constructor of interfaceDecl.getConstructSignatures()) {
-    let parameters: IRParameter[] = [];
-    let returnType = parseType(constructor.getReturnTypeNode());
-    let returnTypeNode = constructor.getReturnTypeNode();
-
-    for (let param of constructor.getParameters()) {
-      // Do not parse `this` param
-      if (param.getNameNode().getKind() === ts.SyntaxKind.ThisKeyword) continue;
-
-      let name = param.getName();
-      let type = parseType(param.getTypeNode());
-      let isOptional = param.isOptional();
-      let isRest = param.isRestParameter();
-      parameters.push({
-        name: name,
-        type: type,
-        isOptional: isOptional,
-        isRest: isRest,
-      });
-    }
-    constructors.push({
-      name: "constructor",
-      parameters,
-      returnType,
-      isOptional: false,
-      isStatic: false,
+  const indexSignatures: IRIndexSignatures[] = declaration
+    .getIndexSignatures()
+    .map((node, index) => {
+      const memberContext = context.child(`indexSig_${index}`);
+      return {
+        ...nodeMetadata(node),
+        keyType: parseType(
+          node.getKeyTypeNode(),
+          0,
+          memberContext.child("key"),
+        ),
+        valueType: parseType(
+          node.getReturnTypeNode(),
+          0,
+          memberContext.child("value"),
+        ),
+        isReadonly: node.isReadonly(),
+      };
     });
-  }
-
-  // Get Accessors
-  let getAccessors: IRGetAccessor[] = [];
-  for (let ga of interfaceDecl.getGetAccessors()) {
-    let name = ga.getName();
-    let type = parseType(ga.getReturnTypeNode());
-
-    getAccessors.push({
-      name,
-      type,
-      isStatic: false,
-    });
-  }
-
-  // Set Accessors
-  let setAccessors: IRSetAccessor[] = [];
-  for (let sa of interfaceDecl.getSetAccessors()) {
-    let name = sa.getName();
-    let param = sa.getParameters()[0];
-    setAccessors.push({
-      name: name,
-      parameter: {
-        name: param.getName(),
-        type: parseType(param.getTypeNode()),
-        isOptional: param.hasQuestionToken(),
-        isRest: param.isRestParameter(),
-      },
-      isStatic: false,
-    });
-  }
-
-  // IndexSignatures
-  let indexSignatures: IRIndexSignatures[] = [];
-  for (let indexSig of interfaceDecl.getIndexSignatures()) {
-    let keyType = parseType(indexSig.getKeyTypeNode());
-    let valueType = parseType(indexSig.getReturnTypeNode());
-    let isReadonly = indexSig.isReadonly();
-    indexSignatures.push({
-      keyType,
-      valueType,
-      isReadonly,
-    });
-  }
 
   return {
+    ...nodeMetadata(declaration),
     kind: IRDeclKind.Interface,
-    name,
-    extends: extenders,
+    modifiers: declarationModifiersOf(declaration),
+    name: declaration.getName(),
+    typeParams: parseTypeParameters(declaration, context),
+    extends: declaration
+      .getExtends()
+      .map((heritage, index) =>
+        parseType(heritage, 0, context.child(`heritage_${index}`)),
+      ),
     properties,
     methods,
-    constructors,
+    callSignatures,
+    constructSignatures,
     getAccessors,
     setAccessors,
     indexSignatures,

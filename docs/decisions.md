@@ -1,0 +1,81 @@
+# Decisions (active index)
+
+What is in force now, one line each. The full text of every decision, its reasons and everything it replaced are in
+[decisions-log.md](decisions-log.md). This page is what every session and every implementer reads; the log is read by
+ID, when a brief cites an entry.
+
+**Rules**
+
+- IDs are `D-NN`, assigned in order and never reused or renumbered.
+- **A decision's text lives in the log, once.** A row here is its one-line statement, nothing more.
+- **Global** decisions bind all work: a decision is global if an implementer on an unrelated brief could break it
+  without knowing it exists. Everything else is **area-scoped**: it is listed under "By area" by ID only, and reaches
+  an implementer when a brief cites it.
+- A decision is changed only by a new entry in the log that **supersedes** it (or *refines* it, when the new one
+  narrows rather than replaces). The superseded entry stays in the log, marked; its row leaves this page.
+- Deferred and Pending items stay here until they are decided, because they are open.
+- Code, docs and briefs refer to decisions by ID ("per D-09"). Code comments cite only decision IDs, never brief or
+  finding IDs, which are temporary.
+- Implementers never edit this page or the log. They propose decisions in their report; the planner writes them after
+  the user agrees, in the log and here in the same commit. `d3-check-decisions` checks that the two agree.
+- **ID namespaces (D-17).** The pre-D3 stage register uses `D-01`–`D-07` and `I-01`–`I-15` as *finding* IDs (dead code,
+  IR). They keep their numbers, so `D-01`–`D-07` exist as both decisions and findings. Outside the stage register a bare
+  `D-NN` / `I-NN` means a D3 decision / issue; a pre-D3 finding is written "finding `D-07`" wherever it could be read
+  either way. Inside `hardening/stage-register/` the old meaning stands. Hardening decisions are `HD-NN`
+  ([hardening/decisions.md](hardening/decisions.md), log [hardening/decisions-log.md](hardening/decisions-log.md));
+  risks and suggestions are `RS-NN` ([issues.md](issues.md)).
+
+## Global
+
+| ID | Decision | Date |
+|----|----------|------|
+| D-01 | Project **dartify**, published to npm as **`dart_bindgen`**; public repo `codewithsam110g/dartify`; solo developer. | 2026-11-05 |
+| D-02 | License: **Apache-2.0**. | 2026-11-05 |
+| D-03 | Process: **D3**, per `docs/process.md` (refined by D-33). | 2026-11-05 |
+| D-04 | **No commits by implementation agents**; the planner commits after review. **No AI attribution** anywhere. | 2026-11-05 |
+| D-05 | **v1 is a js_facade_gen drop-in targeting `package:js`**; never propose moving the primary backend to `dart:js_interop` (refined by D-31). | 2026-11-05 |
+| D-07 | **The next published version is `1.0.0`**; no intermediate point releases; optional `1.0.0-beta.n` under npm `next`. | 2026-11-05 |
+| D-08 | **Input is declaration files only**: no function-body, statement, implementation-inference or expression lowering. | 2026-11-05 |
+| D-09 | **Never degrade silently**: every unrepresentable construct stays visible and gets a diagnostic. | 2026-11-05 |
+| D-10 | **Degrade to a named, documented typedef**, never bare `dynamic` at a use site. | 2026-11-05 |
+| D-11 | **The IR is the contract**: source `name` is kept; output identity lives in `dartName`/`jsName`/`resolvedDartName`; never split a Dart identifier to recover JS. | 2026-11-05 |
+| D-12 | **The linker owns cross-declaration semantics** and returns an owned `LinkedProgram` that backends consume. | 2026-11-05 |
+| D-13 | **Instruments are not pipeline stages**: `tools/graph.ts`, `tools/ir.ts` stay out of `src/` and the shipped bundle. | 2026-11-05 |
+| D-14 | **`dart analyze` with an exact census is the acceptance test**; analyzer-clean is not "works": runtime is proven by the dart2js probe and e2e. | 2026-11-05 |
+| D-15 | **h3 is the real consumer**: its 63-declaration golden is a floor, never evidence that anything else works. | 2026-11-05 |
+| D-16 | **Watch output equals a cold build, byte for byte**; every invalidation shortcut needs a differential edit. | 2026-11-05 |
+| D-17 | **Finding IDs are stable**: never renumbered or deleted; commits cite them. | 2026-11-05 |
+| D-18 | **Branches**: `refactor/orchestration` is the working branch; `main` ships and is touched only at a release. | 2026-11-05 |
+| D-20 | **Run-owned compiler state**: no singleton, broad mutable context or serialization lock. | 2026-11-05 |
+| D-22 | **`browserTypes.ts` is validated against the Dart SDK** (`tools/browserTypes.ts`, refined by HD-10, HD-29). | 2026-11-05 |
+| D-27 | **Reference ledgers change only deliberately**: `test/conformance/ledger.json` and `test/dart/baseline.json`. | 2026-11-05 |
+| D-28 | **Toolchain**: pnpm with a pinned lockfile, tsup ESM bundle, `ts-morph` ≥ 28; generated `*.dart` git-ignored except allow-listed fixtures (refined by D-32). | 2026-11-05 |
+| D-29 | **`docs/history/legacy/` is an exhibit**: not built, not type-checked, not cleaned up. | 2026-11-05 |
+| D-31 | **js_facade_gen parity is a floor, not the goal**: type safety and better DX over `dynamic`; every departure is recorded. | 2026-11-05 |
+| D-33 | **Who implements is chosen per piece of work**: the planner does small work itself, an implementer takes brief-sized work; same rules either way. | 2026-11-23 |
+| HD-01 | The hardening gate keeps its decisions, register and briefs in `docs/hardening/`; imported audits are documents only. | 2026-11-05 |
+| HD-08 | CI pins the exact Dart SDK of the analyzer baseline; the SDK and `test/dart/baseline.json` change together. | 2026-11-05 |
+| HD-13 | **TypeScript syntax errors are generation failures**: every one reported with `file:line:col TSnnnn`, nothing written, exit 1 (refined by HD-16). | 2026-11-05 |
+
+## By area
+
+| Area | Active decisions |
+|------|------------------|
+| v2 | D-06 |
+| pipeline | D-19 |
+| symbols | D-21 |
+| emitter | D-23, D-24, D-25, D-26 |
+| release | D-30 |
+| toolchain | D-32 |
+
+Hardening decisions by area are listed in [hardening/decisions.md](hardening/decisions.md).
+
+## Deferred
+
+| ID | Decision | Revisit when |
+|----|----------|--------------|
+
+## Pending
+
+| ID | Question | Owner milestone |
+|----|----------|-----------------|

@@ -1,64 +1,93 @@
-### **Project Roadmap**
+# Roadmap
 
-With the v0.5.0 "Observability & Order" release complete, the codebase is now significantly more maintainable and debuggable. The focus shifts back to completing the core semantic transformations for single-file support before tackling multi-file projects.
+**The next release is `1.0.0`.** Its features and hardening gate (HG-1–HG-8,
+plus the release audit fix round) are complete on `refactor/orchestration`.
+`--target js_interop` follows immediately as `1.1.0` on the `v2` branch.
 
----
-
-### **Completed Milestones**
-
-* **`[✓]` v0.4.0: The "Intelligence Infrastructure" Release**
-    * **Status:** The 5-pass pipeline is live. Overload grouping and basic hoisting are functional, but with known regressions.
-
-* **`[✓]` v0.5.0: The "Observability & Order" Release**
-    * **Status:** Shipped. This foundational release focused on project health and developer experience.
-    * **Key Achievements:**
-        * **Source Code Refactor:** Reorganized the entire `src/` directory into a clean, maintainable pipeline architecture.
-        * **Enhanced Observability:** Implemented a production-grade logger and a full **IR (Intermediate Representation) dump** capability (`--emit-logs`) to make every compiler pass transparent.
-        * **Critical Bug Fix:** Resolved a major regression from the overload implementation where multiple declaration types with the same name (e.g., `interface AbortSignal` and `var AbortSignal`) were being dropped.
+The engineering detail lives in [`docs/`](docs/README.md): milestone status in
+[`docs/roadmap.md`](docs/roadmap.md), decisions in
+[`docs/decisions.md`](docs/decisions.md), and the defect register in
+[`docs/hardening/`](docs/hardening/README.md). This file is the short version.
 
 ---
 
-### **Next Up**
+## Where things stand
 
-* **v0.6.0: The "Intelligence, Part II" Release**
-    * **Theme:** Fixing the v0.4 regressions and completing the core semantic transformations.
-    * **Primary Objectives:**
-        * Implement **declaration augmentation** to correctly merge complex TS patterns like `interface` + `var`.
-        * Fix nested `TypeLiteral` hoisting from within unions, arrays, and generics by implementing a recursive IR walker.
-        * **(Stretch Goal)** Generalize overload resolution to handle constructors, getters, and setters.
+`0.5.0` is what npm serves today. Since then the project has been rebuilt as a
+three-phase compiler, **symbol generation → linker → emission**, around a
+target-agnostic IR:
 
----
+- **S0–S4** made the IR lossless, the link graph truthful, and the semantic
+  layer own merging, overloads and naming.
+- **The pre-S5 barrier** removed all process-global state (every compiler run
+  owns its project, symbol table and diagnostics), preserved module exports,
+  const enums and TypeScript host-type identity, normalized impossible
+  intersections to `Never`, stopped bare-name links across unrelated modules,
+  and made generated names order-independent.
+- **S5** rebuilt the `package:js` emitter once, behind a backend seam.
+- **S6** made the `js_facade_gen` reference cases and the shipped h3 bindings
+  executable gates, added a Dart analyzer + dart2js runtime gate and CI.
+- **After S6**, an end-to-end suite runs generated bindings against the real
+  h3-js, three and leaflet packages, and `--watch` rebuilds incrementally in
+  well under 100 ms, verified byte for byte against cold builds.
 
-### **The Road to v1.0**
+Measured results:
 
-* **v0.7.0: The "Robustness" Release**
-    * **Theme:** Handling the final edge cases required for flawless single-file generation.
-    * **Primary Objectives:**
-        * Correctly resolve the **`this` type** in method return types to support fluent APIs.
-        * Implement **Dart keyword escaping** to safely rename TS identifiers that conflict with Dart's reserved words.
-
-* **v0.8.0: The "Project-Aware" Release**
-    * **Theme:** Transitioning from a file transpiler to a project compiler.
-    * **Primary Objectives:**
-        * Implement **whole-program analysis** by parsing all files in a project first.
-        * Build a **global symbol table** to map every declaration to its source file.
-        * Generate correct, relative **import statements** between files.
-
-* **v0.9.0: The "Ecosystem" Release**
-    * **Theme:** Seamlessly integrating with the official Dart web ecosystem.
-    * **Primary Objective:**
-        * Integrate with **`package:web`** by pre-populating the global symbol table, allowing the emitter to import existing browser types (`import 'dart:html';`) instead of regenerating them.
-
-* **v1.0.0: The "Stable" Release**
-    * **Theme:** Ultimate stability, documentation, and tackling the most complex TypeScript features.
-    * **Primary Objectives:**
-        * Integrate the `ts.TypeChecker` to evaluate advanced conditional types, mapped types, and other complex patterns.
-        * Address all remaining issues through community hardening and bug fixes.
-        * Finalize all project documentation.
+| | |
+|---|---|
+| h3 | 0 analyzer errors/warnings; reproduces all 63 declarations of the js_facade_gen bindings h3 ships today |
+| Leaflet (3 libraries) | 0 errors/warnings |
+| three.js (420 libraries) | 0 errors/warnings |
+| js_facade_gen reference cases | 67/90 parity, 16 improved, 2 differ, 5 out of scope |
+| runtime | dart2js probe passes: overloads, rest args, constructors, renames, index operators, factories, promises, `JSDate` |
+| end-to-end | Dart programs using the h3, three.js and Leaflet bindings produce the same results as the JavaScript libraries |
+| watch | rebuild after an edit (`pnpm bench`, HD-09): leaf edits 14–109 ms, three.js `Vector3.d.ts` core edit 0.12–0.73 s |
 
 ---
 
-### **Future Vision**
+## v1.0.0 hardening (complete)
 
-* **v2.0: The "Modern Interop" Release**
-    * **Objective:** Implement a new emitter backend targeting Dart's modern, static `dart:js_interop` library for improved performance and type safety.
+The 48 verified findings of the v1 release audits plus the follow-up `VFY`/`PLN`
+defects went through briefs HG-1 to HG-8 on `refactor/orchestration`:
+`JSDate` for JavaScript `Date`, export-graph runtime paths (`--js-root` / UMD),
+fail-closed syntax errors and input validation, full name/text/URI legality,
+generic type environments, incremental watch state, SDK-validated
+`browserTypes.ts`, and e2e Node oracle checks. Every register row is closed.
+
+## v1.0.0 — the drop-in replacement
+
+`js_facade_gen` users swap the tool, rerun the command, and get strictly
+better output. v1 targets **`package:js`** deliberately: those codebases depend
+on `package:js` and `dart:html` beyond the generated files, and swapping a
+generator is an afternoon where a `dart:js_interop` migration is a project.
+
+What v1 does:
+
+- **Every degradation is named.** `keyof`, conditional and mapped types,
+  unions, unresolved references and unmapped host types become documented
+  typedefs stated once, not `dynamic` comments at every use site.
+- **Correct cross-file imports** from the linker's graph, with collision-safe
+  prefixes; barrels become `export` libraries.
+- **Overloads, augmentation, generics, inheritance and `implements`**, lowered so
+  dart2js dispatches correctly.
+- **Platform types by checker identity**: the reference tool's `dart:html`,
+  `dart:svg`, `dart:web_gl`, `dart:web_audio`, `dart:indexed_db` and
+  `dart:typed_data` registry (495 entries), validated against the current Dart
+  SDK by `pnpm browser-types` (`HD-10`, `HD-29`).
+- **Standard utilities stay valid Dart**: `Partial`/`Readonly`/`Required` lower
+  to their argument; others (`Record`, `Omit`, …) are named fallbacks.
+
+## v1.1.0 — modern interop (`--target js_interop`)
+
+A **`dart:js_interop` backend behind `--target js_interop`** (`v2` branch,
+additive over `1.0.0` so default `package:js` output stays byte-identical). The
+backend seam (`src/engine/emitter/backend.ts`) consumes the same owned
+`LinkedProgram`; platform types map to `package:web` instead of `dart:html`, and
+generated bindings compile under both `dart2js` and `dart2wasm`.
+
+## Later
+
+- Checker evaluation of utility and mapped types (`Record`, `Omit`, `Pick`),
+  so v1's named fallbacks can resolve to precise shapes where provable.
+- Emitting external-module augmentations (modeled and visibly suppressed
+  today).

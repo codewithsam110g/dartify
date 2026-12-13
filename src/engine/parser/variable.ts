@@ -2,22 +2,36 @@ import * as ts from "ts-morph";
 import { IRVariable } from "@ir/variable";
 import { parseType } from "@typeParser/type";
 import { IRDeclKind } from "@ir/index";
-export function parseVariableStmt(varStmt: ts.VariableStatement): IRVariable[] {
-  let varDecls = varStmt.getDeclarationList();
-  let res: IRVariable[] = [];
-  let isConst =
-    varDecls.getDeclarationKind() === ts.VariableDeclarationKind.Const;
-  let isReadonly = varDecls.hasModifier(ts.SyntaxKind.ReadonlyKeyword);
-  for (let varDecl of varDecls.getDeclarations()) {
-    let name = varDecl.getName();
-    let typeAfter = parseType(varDecl.getTypeNode());
-    res.push({
+import { ParseContext } from "./context";
+import { declarationModifiersOf, nodeMetadata } from "./metadata";
+
+export function parseVariableStmt(
+  fqnPrefix: string,
+  statement: ts.VariableStatement,
+  context: ParseContext = new ParseContext(fqnPrefix),
+): IRVariable[] {
+  const declarationList = statement.getDeclarationList();
+  const declarationKind = declarationList.getDeclarationKind();
+  const kind =
+    declarationKind === ts.VariableDeclarationKind.Const
+      ? "const"
+      : declarationKind === ts.VariableDeclarationKind.Let
+        ? "let"
+        : "var";
+
+  return declarationList.getDeclarations().map((declaration) => {
+    const name = declaration.getName();
+    const fqn = fqnPrefix + name;
+    const statementJsDoc = nodeMetadata(statement).jsDoc;
+    return {
+      ...nodeMetadata(declaration),
+      ...(statementJsDoc ? { jsDoc: statementJsDoc } : {}),
       kind: IRDeclKind.Variable,
-      name: name,
-      type: typeAfter,
-      isReadonly: isReadonly,
-      isConst: isConst,
-    });
-  }
-  return res;
+      modifiers: declarationModifiersOf(statement),
+      name,
+      type: parseType(declaration.getTypeNode(), 0, context.atFQN(fqn)),
+      declarationKind: kind,
+      isConst: kind === "const",
+    };
+  });
 }

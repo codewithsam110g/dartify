@@ -19,15 +19,10 @@
       "@engine/*": ["src/engine/*"],
       "@emitter/*": ["src/engine/emitter/*"],
       "@parser/*": ["src/engine/parser/*"],
-      "@passes/*": ["src/engine/passes/*"],
-      "@transformers/*": ["src/engine/transformers/*"],
-      "@utils/*": ["src/utils/*"],
-      "@legacy/*": ["src/legacy/*"],
 
       // Type system
       "@typeParser/*": ["src/engine/parser/type/*"],
-      "@typeEmitter/*": ["src/engine/emitter/old/type/*"]
     }
   },
-  "include": ["src", "test"]
+  "include": ["src", "test", "tools"]
 }

@@ -1,16 +1,23 @@
+# Node Modules
 node_modules/
 
-**/*.d.ts
-def_files/
+# Distribution Files
 dist/
 
-dart_web_bindings_test/
-**/*.dart
+# Output Files
 output/
 
-# Temp stuff
-src/emitter/new
-src/utils/debug.ts
+# Dart Files (generated output; hand-written fixtures and goldens are tracked)
+**/*.dart
+!def_files/**/*.dart
+!test/**/*.dart
 
-# ir and logs
+# Logs
 logs/
+
+# Generated dependency graphs (see `pnpm graph`)
+*.svg
+# D3 working folders: outside audits and design dossiers (never committed), implementer worktrees
+/audit/
+/dossier/
+/.claude/worktrees/

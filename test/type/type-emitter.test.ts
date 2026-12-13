@@ -1,8 +1,8 @@
 // in tests/emitter.test.ts
 
 import { describe, it, expect } from "vitest";
-import { emitType } from "../../src/engine/emitter/old/type/emit"; // Using the correct path
-import { IRType, TypeKind, IRParameter } from "../../src/ir/type"; // Using the correct path
+import { emitType } from "../test-helper";
+import { IRType, TypeKind } from "../../src/ir/type"; // Using the correct path
 
 describe("Type Emitter", () => {
   // --- Primitives ---
@@ -50,7 +50,7 @@ describe("Type Emitter", () => {
             name: "a",
             type: { kind: TypeKind.String, name: "string", isNullable: false },
             isOptional: false,
-            isRestParameter: false,
+            isRest: false,
           },
         ],
         returnType: { kind: TypeKind.Void, name: "void", isNullable: false },
@@ -69,7 +69,7 @@ describe("Type Emitter", () => {
             name: "a",
             type: { kind: TypeKind.String, name: "string", isNullable: false },
             isOptional: true,
-            isRestParameter: false,
+            isRest: false,
           },
         ],
         returnType: { kind: TypeKind.Void, name: "void", isNullable: false },
@@ -88,13 +88,13 @@ describe("Type Emitter", () => {
             name: "a",
             type: { kind: TypeKind.Number, name: "number", isNullable: false },
             isOptional: false,
-            isRestParameter: false,
+            isRest: false,
           },
           {
             name: "b",
             type: { kind: TypeKind.Boolean, name: "boolean", isNullable: true },
             isOptional: false,
-            isRestParameter: false,
+            isRest: false,
           },
         ],
         returnType: {
@@ -126,13 +126,16 @@ describe("Type Emitter", () => {
               },
             },
             isOptional: false,
-            isRestParameter: true,
+            isRest: true,
           },
         ],
         returnType: { kind: TypeKind.Void, name: "void", isNullable: false },
       };
       const dartType = emitType(irType);
-      expect(dartType).toBe("void Function(List<dynamic>)"); // Common Dart pattern for rest params
+      // Polyfilled as five optional positionals (js_facade_gen §6.4, E-31).
+      expect(dartType).toBe(
+        "void Function([dynamic, dynamic, dynamic, dynamic, dynamic])",
+      );
     });
   });
 
@@ -163,7 +166,9 @@ describe("Type Emitter", () => {
         ],
       };
       const dartType = emitType(irType);
-      expect(dartType).toBe("Future<num>"); // Assuming Promise -> Future mapping
+      // No host identity on hand-built IR: an unresolved name degrades to a
+      // named typedef rather than guessing a mapping (I-15).
+      expect(dartType).toBe("Promise");
     });
 
     it("should emit a tuple type", () => {
@@ -177,7 +182,7 @@ describe("Type Emitter", () => {
         ],
       };
       const dartType = emitType(irType);
-      expect(dartType).toBe("List<dynamic>"); // Common fallback for tuples
+      expect(dartType).toBe("List<Object?>");
     });
 
     it("should fall back to dynamic for an unhoisted TypeLiteral", () => {
@@ -185,17 +190,9 @@ describe("Type Emitter", () => {
         kind: TypeKind.TypeLiteral,
         name: "TypeLiteral",
         isNullable: false,
-        objectLiteral: {
-          /* properties, methods etc. */ properties: [],
-          methods: [],
-          constructors: [],
-          getAccessors: [],
-          setAccessors: [],
-          indexSignatures: [],
-        },
       };
       const dartType = emitType(irType);
-      expect(dartType).toBe("dynamic");
+      expect(dartType).toMatch(/^Unrepresentable/);
     });
   });
 
@@ -213,7 +210,7 @@ describe("Type Emitter", () => {
       };
       const dartType = emitType(irType);
       // A common strategy is to fall back to a common supertype or dynamic.
-      expect(dartType).toBe("dynamic /* String|num */");
+      expect(dartType).toBe("StringOrNum");
     });
 
     it("should correctly identify a nullable union type", () => {
@@ -240,8 +237,12 @@ describe("Type Emitter", () => {
         ],
       };
       const dartType = emitType(irType);
-      // Intersection is often best represented by `dynamic` in package:js
-      expect(dartType).toBe("dynamic");
+      // Was `dynamic`, with a comment claiming that was the right answer for
+      // package:js. It was not — it was `T-09`, and it threw away members the
+      // parser had already resolved. `A & B` is an `A`, so the first member is
+      // a usable supertype and the comment keeps the rest on the record
+      // (js_facade_gen §5.3).
+      expect(dartType).toBe("A /* A&B */");
     });
   });
 });

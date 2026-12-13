@@ -1,31 +1,44 @@
 import * as ts from "ts-morph";
-import { IRFunction, IRParameter } from "@ir/function";
-import { parseType } from "@typeParser/type";
+import { IRFunction } from "@ir/function";
 import { IRDeclKind } from "@ir/index";
-export function parseFunction(funcDecl: ts.FunctionDeclaration): IRFunction {
-  let name = funcDecl.getName() ?? "anonFunc";
-  let returnType = parseType(funcDecl.getReturnTypeNode());
-  let returnTypeNode = funcDecl.getReturnTypeNode();
-  let params: IRParameter[] = [];
-  for (let param of funcDecl.getParameters()) {
-    // Do not parse `this` param
-    if (param.getNameNode().getKind() === ts.SyntaxKind.ThisKeyword) continue;
+import { parseType } from "@typeParser/type";
+import { declarationParseContext, ParseContext } from "./context";
+import {
+  declarationModifiersOf,
+  nodeMetadata,
+} from "./metadata";
+import { parseParameters, parseTypeParameters } from "./signature";
 
-    let name = param.getName();
-    let type = parseType(param.getTypeNode());
-    let isOptional = param.isOptional();
-    let isRest = param.isRestParameter();
-    params.push({
-      name: name,
-      type: type,
-      isOptional: isOptional,
-      isRest: isRest,
-    });
-  }
+export function parseFunction(
+  funcDecl: ts.FunctionDeclaration,
+  context: ParseContext = declarationParseContext(
+    funcDecl,
+    funcDecl.getName() ?? "default",
+  ),
+): IRFunction {
+  const name = funcDecl.getName() ?? "default";
+  const declarations = funcDecl
+    .getSymbol()
+    ?.getDeclarations()
+    .filter(ts.Node.isFunctionDeclaration) ?? [funcDecl];
+  const overloadIndex = Math.max(
+    0,
+    declarations.findIndex(
+      (declaration) => declaration.compilerNode === funcDecl.compilerNode,
+    ),
+  );
+  const signatureContext = context.child(`overload_${overloadIndex}`);
   return {
+    ...nodeMetadata(funcDecl),
     kind: IRDeclKind.Function,
-    name: name,
-    returnType: returnType,
-    parameters: params,
+    modifiers: declarationModifiersOf(funcDecl),
+    name,
+    typeParams: parseTypeParameters(funcDecl, signatureContext),
+    returnType: parseType(
+      funcDecl.getReturnTypeNode(),
+      0,
+      signatureContext.child("return"),
+    ),
+    parameters: parseParameters(funcDecl, signatureContext),
   };
 }

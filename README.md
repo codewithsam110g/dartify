@@ -1,47 +1,62 @@
 # Dart Bindgen
 
-**A TypeScript declaration (`.d.ts`) to Dart JS-interop binding generator — a
-drop-in replacement for the archived `js_facade_gen`, written by an h3
-maintainer to replace the tool h3's own Dart web bindings depend on.**
+A TypeScript declaration (`.d.ts`) to Dart JS-interop binding generator. It emits
+both `dart:js_interop` bindings (`--target js_interop`, with `package:web` and
+`dart2wasm` support) and `package:js` bindings (the default, a drop-in
+replacement for the archived `js_facade_gen`), from the same TypeScript compiler
+pipeline and IR.
 
 [![npm version](https://img.shields.io/npm/v/dart_bindgen.svg)](https://www.npmjs.com/package/dart_bindgen)
 [![license](https://img.shields.io/badge/license-Apache%202.0-blue.svg)](https://opensource.org/licenses/Apache-2.0)
 [![made with ts-morph](https://img.shields.io/badge/made%20with-ts--morph-563d7c.svg)](https://ts-morph.com/)
 
+```bash
+npm install -g dart_bindgen
+
+# Modern dart:js_interop + package:web output (dart2js and dart2wasm)
+dart_bindgen -d "types/**/*.d.ts" -o ./generated --target js_interop
+
+# Default package:js output (drop-in replacement for js_facade_gen)
+dart_bindgen -d "types/**/*.d.ts" -o ./generated
+```
+
 ---
 
-## Why it targets `package:js` (on purpose)
+## Two output targets, one compiler
 
-`js_facade_gen` is archived and tells you not to use it, yet it still
-generates load-bearing bindings for packages such as h3's Dart web support.
-Those codebases depend on `package:js` and `dart:html` well beyond the
-generated files, so **swapping the generator and re-running it** is near-zero
-friction, while migrating to `dart:js_interop` is a project.
+Both targets share symbol generation, semantic linking, declaration merging, and
+name allocation, and sit behind a single backend seam.
 
-v1 therefore emits `package:js` bindings deliberately, not out of staleness.
-v2 adds a `dart:js_interop` backend behind `--target js_interop`
-([below](#dartjs_interop-output---target-js_interop)); the compiler's IR is
-target-agnostic and it is a second backend, not a second compiler. Without the
-flag the output is the `package:js` output, byte for byte.
+- **`--target js_interop`** writes `dart:js_interop` extension types over
+  `JSObject`, object-literal factories, `package:web` DOM types (`web: ^1.1.0`),
+  `JSArray`, `JSPromise`, `JSFunction`, `JSSymbol`, and `dart:js_interop_unsafe`
+  for non-identifier keys. Generated bindings compile under both `dart2js` and
+  `dart2wasm` ([full comparison below](#dartjs_interop-output---target-js_interop)).
+- **`--target package:js`** (the default when `--target` is omitted) emits
+  `package:js` and `dart:html` bindings for existing codebases migrating off the
+  archived `js_facade_gen`. Those projects often depend on `package:js` outside
+  the generated files, so keeping `package:js` as the default lets them swap the
+  generator without rewriting the rest of the package first.
 
-## What v1 delivers
+## Measured results
 
-Measured on this repository's corpora (Dart SDK 3.13, `package:js` 0.6.7):
+Measured on Dart SDK 3.13 (`package:js` 0.6.7 and `package:web` 1.1.2):
 
 | Gate | Result |
 |---|---|
-| h3 (`h3.d.ts`) | `dart analyze`: 0 errors, 0 warnings |
-| h3 golden — the js_facade_gen output that ships in h3 | **63/63 declarations reproduced** |
-| Leaflet (`leaflet.d.ts` + `geojson.d.ts`) | 0 errors, 0 warnings (was 239 issues) |
-| three.js (`Three.Core.d.ts`, 420 libraries) | 0 errors, 0 warnings (was 8,342 errors) |
-| js_facade_gen reference cases (90) | **67 parity, 16 deliberately improved, 2 differ, 5 out of scope** — all analyzer-clean |
-| dart2js runtime probe | overloads, rest arguments, named constructors, extension renames, index operators, anonymous factories, promises, the JavaScript `Date` both ways (local and UTC), assertion functions, classes TypeScript cannot construct |
-| 1,729-file stress corpus | no throws, no returned errors, no emission-error markers |
+| `dart:js_interop` on 26 real npm packages (`three`, `pixi.js`, `chart.js`, `d3`, `maplibre-gl`, `ol`, `tone`, `rxjs`, `phaser`, `cesium`, `dayjs`, `marked`, and 14 others) | 26 of 26 compile under `dart2js` with 0 analyzer errors ([details](docs/v2-real-packages.md)) |
+| `dart:js_interop` Wasm & runtime gate | All fixture sets, 90 reference cases, and hostile-text inputs analyze with 0 diagnostics and compile under both `dart2js` and `dart2wasm`; live Node probes pass on both `dart2js` and `dart2wasm` |
+| h3 (`h3.d.ts`) | `dart analyze`: 0 errors, 0 warnings in both targets; reproduces all 63 declarations of the `js_facade_gen` output shipped in h3 |
+| Leaflet (`leaflet.d.ts` + `geojson.d.ts`) | 0 errors, 0 warnings in both targets (was 239 issues) |
+| three.js (`Three.Core.d.ts`, 420 libraries) | 0 errors, 0 warnings in both targets (was 8,342 errors) |
+| `js_facade_gen` reference cases (90) | 67 parity, 16 deliberately improved, 2 differ, 5 out of scope, all analyzer-clean |
+| End-to-end runtime suite (`h3-js`, `three`, `leaflet`) | Generated Dart programs match the real JavaScript libraries at runtime in both targets |
+| 1,729-file stress corpus | No throws, no returned errors, no emission-error markers |
 
-The only analyzer output on these sets is the expected `dart:html`
-deprecation info.
+On `package:js`, the only analyzer output on the gated corpora is the expected
+`dart:html` deprecation info. On `dart:js_interop`, analyzer output is empty.
 
-### Strictly better than the tool it replaces
+### What the compiler handles beyond `js_facade_gen`
 
 - **Named degradations instead of inline `dynamic /*…*/`.** Anything Dart
   cannot spell becomes a documented typedef, stated once:
@@ -495,8 +510,8 @@ reference is wrong at run time or less safe; each departure is recorded
 
 Constructors TypeScript forbids, constructor-only interfaces and assertion
 functions are not among js_facade_gen's reference cases; what dartify generates
-for them, and the other improvements, is described under "Strictly better than
-the tool it replaces".
+for them, and the other improvements, is described under "What the compiler
+handles beyond `js_facade_gen`".
 
 The generated libraries need `package:js` in your `pubspec.yaml`:
 

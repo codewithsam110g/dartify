@@ -2,6 +2,15 @@
 
 All notable changes to this project will be documented in this file.
 
+## [1.1.1] — 2026-12-13
+
+### Documentation
+
+- Updated `README.md` so the npm and GitHub landing page leads with both
+  `--target js_interop` (`dart:js_interop`, `package:web`, `dart2wasm`) and
+  default `package:js` usage, quick-start commands, and measured results for
+  both targets.
+
 ## [1.1.0] — 2026-12-13
 
 Adds the `dart:js_interop` output format (`--target js_interop`); the default

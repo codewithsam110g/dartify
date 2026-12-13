@@ -2,7 +2,7 @@
 
 All notable changes to this project will be documented in this file.
 
-## [1.0.0] — unreleased
+## [1.0.0] — 2026-12-13
 
 The drop-in replacement for the archived `js_facade_gen`, targeting
 `package:js`. Every gate below is measured on this repository's corpora.

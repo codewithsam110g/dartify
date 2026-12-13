@@ -830,6 +830,35 @@ describe("watch mode equals a cold compilation after every edit", () => {
         { name: "b is empty again", write: { "b.d.ts": "export {};\n" }, check: (dart) => expect(dart).not.toContain("dartify_support") },
       ],
     ],
+    [
+      "barrel and star re-exports propagate upstream surface edits (D-16)",
+      {
+        "leaf.d.ts": "export enum Mode { A = 1 }\n",
+        "barrel.d.ts": 'export { Mode } from "./leaf";\n',
+        "star.d.ts": 'export * from "./leaf";\n',
+        "use_barrel.d.ts": 'import { Mode } from "./barrel";\nexport declare function f(m: Mode): void;\n',
+        "use_star.d.ts": 'import { Mode } from "./star";\nexport declare function g(m: Mode): void;\n',
+      },
+      ["leaf.d.ts", "barrel.d.ts", "star.d.ts", "use_barrel.d.ts", "use_star.d.ts"],
+      [
+        {
+          name: "enum switches from numeric to string through named and star barrels",
+          write: { "leaf.d.ts": 'export enum Mode { A = "a" }\n' },
+          check: (dart) => {
+            expect(dart).toContain("external void f(String m);");
+            expect(dart).toContain("external void g(String m);");
+          },
+        },
+        {
+          name: "enum switches back to numeric",
+          write: { "leaf.d.ts": "export enum Mode { A = 1 }\n" },
+          check: (dart) => {
+            expect(dart).toContain("external void f(num m);");
+            expect(dart).toContain("external void g(num m);");
+          },
+        },
+      ],
+    ],
   ];
 
   test.each(

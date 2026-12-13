@@ -24,6 +24,7 @@ import { version } from "../package.json";
 
 const DEFAULT_OUTPUT = "./dart_out";
 
+const MAIN_OPTIONS = "Options:";
 const COMPATIBILITY = "js_facade_gen compatibility:";
 
 const argv = yargs(hideBin(process.argv))
@@ -41,47 +42,56 @@ const argv = yargs(hideBin(process.argv))
     type: "array",
     describe: "TypeScript declaration files (.d.ts, .d.mts, .d.cts) or glob patterns",
     coerce: (arg: string[] | string) => (Array.isArray(arg) ? arg : [arg]),
+    group: MAIN_OPTIONS,
   })
   .option("output", {
     alias: ["o", "destination"],
     type: "string",
     describe: `Output directory (default ${DEFAULT_OUTPUT})`,
+    group: MAIN_OPTIONS,
   })
   .option("base-path", {
     type: "string",
     describe: "Directory output paths are relative to; every input must lie under it",
+    group: MAIN_OPTIONS,
   })
   .option("enable-logs", {
     alias: "l",
     type: "boolean",
     describe: "Enable phase and module-resolution logging",
     default: false,
+    group: MAIN_OPTIONS,
   })
   .option("verbose", {
     alias: "v",
     type: "boolean",
     describe: "Show detailed structured linker diagnostics (implies -l)",
     default: false,
+    group: MAIN_OPTIONS,
   })
   .option("dry-run", {
     type: "boolean",
     describe: "Show what would be processed without doing it",
     default: false,
+    group: MAIN_OPTIONS,
   })
   .option("watch", {
     alias: "w",
     type: "boolean",
     describe: "Rebuild incrementally whenever an input changes",
     default: false,
+    group: MAIN_OPTIONS,
   })
   .option("js-root", {
     type: "string",
     describe: "Global that module libraries are reached through (e.g. THREE)",
+    group: MAIN_OPTIONS,
   })
   .option("tsconfig", {
     alias: "p",
     type: "string",
     describe: "Path to tsconfig.json for module resolution (handles pnpm, node_modules, etc.)",
+    group: MAIN_OPTIONS,
   })
   .option("skip-formatting", {
     type: "boolean",
@@ -130,6 +140,7 @@ const argv = yargs(hideBin(process.argv))
   .help()
   .alias("help", "h")
   .version(version)
+  .group(["help", "version"], MAIN_OPTIONS)
   .parseSync() as ParsedArgs;
 
 /**

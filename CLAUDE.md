@@ -117,6 +117,6 @@ zero warnings; the only output is `dart:html`/`dart:svg` deprecation info.
   fixture elsewhere must be allow-listed or it silently never reaches CI (D-28).
 - **The conformance ledger and the analyzer baseline change only deliberately** (D-27): the conformance test fails
   both on a regression and when a non-parity case starts matching.
-- **`browserTypes.ts` is generated** — regenerate and re-validate, never hand-edit (D-22). Validate with
+- **`browserTypes.ts` is SDK-validated** — whenever you touch it or bump the Dart SDK, run `pnpm browser-types` (D-22, HD-10, HD-29). Validate with
   `pnpm browser-types` (HD-10; also part of `pnpm test:dart`); the original generator could not be reconstructed, so
   an entry the validator rejects is removed with a finding (`PLN-013`).

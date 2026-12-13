@@ -73,7 +73,7 @@ implements the decision and may not reopen it without a superseding HD.
 - **Decision:** **Watch latency claims are corrected to measured numbers** (`CA-27`), including the worst measured cases (Leaflet leaf ~205 ms, three.js core ~909 ms); no performance work before `1.0.0`. `pnpm bench` stays the source of the numbers.
 
 ### HD-10: A committed validator for browserTypes.ts
-- **Status:** Accepted
+- **Status:** Refined by HD-29
 - **Scope:** area: docs and tools
 - **Date:** 2026-11-05
 - **Decision:** **`browserTypes.ts` gets a committed validator** in `tools/` that checks every entry against the Dart SDK (`CA-29`); a generator is added if the original port can be reconstructed. *Refines D-22* ("regenerate and re-validate" now names the tool).
@@ -206,3 +206,22 @@ implements the decision and may not reopen it without a superseding HD.
 - **Decision:** **Refines HD-26 to declarations: no generated `@JS` string holds a path segment that is not a JavaScript identifier** (`PLN-009`, found in HG-5 fix1; agreed 2026-11-23). Under a root, a top-level value, function or class whose export route (HD-17) has such a segment (`export { f as "simple-alias" }` → `Root.simple-alias`, which dart2js cannot compile) is reached through `js_util` from the longest valid prefix of its path, as HD-26 already reads an owner object: a function as a top-level function calling the property, a variable as a top-level getter and setter (not for `const`/`readonly`), a class through non-external factories that construct it (`callConstructor`) and its statics as HD-26 accessors; the class keeps a valid `@JS` annotation of its own for typing. Declarations whose route is expressible keep today's `@JS` path, so existing output does not change. Proof is runtime (D-14) under dart2js, bare and under `--js-root`.
 - **Supersedes:** HD-26 (refines it; the reason is in the Decision line above)
 - **Ref:** HD-17, HD-26, D-14
+
+### HD-28: Names Dart reserves or decodes alike
+- **Status:** Accepted
+- **Scope:** area: names
+- **Date:** 2026-12-13
+- **Decision:** **Names Dart reserves or decodes alike** (`CA-04`, `CA-05`, `CA-25`, `PLN-008`, `PLN-012`; built in HG-6, agreed 2026-12-13):
+  - A member whose Dart name would be its owner's name, an `Object` member (`hashCode`, `runtimeType`, `noSuchMethod`, or `toString` unless it is a valid override: one non-static method, no type parameters, a non-null `String` return, every parameter optional), or (for an instance member) `call` is bound as `JS$name` through the class's extension with `@JS("name")` (as keywords already are, E-30); a static or enum member is bound as a top-level `Owner_JS$name` accessor. Augmentations of platform types keep HD-23's reporting.
+  - Two members of one type that bind the same JavaScript key (`a\u0062` and `"ab"`, `1e3` and `1_000`) collapse to one member: the first declaration is kept and `DUPLICATE_MEMBER_KEY` reports a dropped member whose type differs; separate declarations of one interface merge even when they spell a key differently.
+  - A hoisted literal type keeps its readable scope path when that path decodes back to one scope; otherwise it appends `$` and the FNV-1a hash of the exact path so two scopes never share a name.
+  - Generated `library` names may repeat (`a b.d.ts` and `a#b.d.ts` both emit `library a_b;`): Dart 3 accepts duplicate library names even when imported together, matching `js_facade_gen`.
+- **Ref:** D-11, D-14, HD-23, HD-26, HG-6
+
+### HD-29: Validated hand-maintained browserTypes.ts
+- **Status:** Accepted
+- **Scope:** area: docs and tools
+- **Date:** 2026-12-13
+- **Decision:** **Refines HD-10 (and D-22): `src/engine/emitter/packagejs/browserTypes.ts` stays a hand-maintained table validated against the installed Dart SDK by `tools/browserTypes.ts`** (`pnpm browser-types` and `pnpm test:dart`), agreed 2026-12-13. Reconstructing js_facade_gen's original table generator is not required; every SDK bump validates the table and removes or updates invalid entries (as HG-8 did for the five removed `dart:web_sql` entries, `PLN-013`).
+- **Supersedes:** HD-10 (refines it; the reason is in the Decision line above)
+- **Ref:** D-22, HD-08, HD-10, HG-8

@@ -164,7 +164,10 @@ dart_bindgen -d "node_modules/@types/three/index.d.ts" -o ./generated --js-root 
 ```
 
 Libraries that declare `export as namespace X` (Leaflet's `L`) get that root
-automatically.
+automatically. When generating `@types/three`, the link report prints missing
+symbols for optional `webxr` and `@webgpu/types` declarations unless those type
+packages are installed alongside `@types/three` (they degrade cleanly to named
+typedefs).
 
 ### Modules, barrels and runtime paths
 
@@ -420,6 +423,26 @@ dependencies:
 The input contract is declaration files: ambient and exported declarations,
 declaration merging, module/global augmentation and type syntax.
 Implementation code is out of scope.
+
+### Known limitations (`package:js`)
+
+- **JavaScript arrays at runtime:** a `List<T>` returned from JavaScript is a
+  `JSArray<dynamic>` under dart2js, so typed closures such as
+  `dates().map((JSDate d) => …)` can fail a runtime cast; use untyped closures,
+  `for` loops, or `List<T>.from(…)`.
+- **Dual-package typings without `.d.ts`:** a glob matching both `x.d.mts` and
+  `x.d.cts` with no `x.d.ts` exits with an output-collision error; narrow the
+  glob or pass one file explicitly.
+- **CommonJS `export import` / `import x = require(…)`:** not followed by the
+  export graph; affected export lists report `MODULE_EXPORT_UNRESOLVED`.
+- **`export *` barrels:** forward the target library as `export 'a.dart';`,
+  including declarations omitted from the target's own export list.
+- **Ambient modules in dependencies under `--js-root`:** an ambient
+  `declare module "fs"` pulled in from a dependency binds under the given root
+  with a route diagnostic.
+- **Unmapped lib augmentations:** augmenting a TypeScript lib type with no Dart
+  SDK mapping (such as `Math`) emits a standalone merged class containing only
+  the project's added members.
 
 ## Developing
 

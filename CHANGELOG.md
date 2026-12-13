@@ -99,7 +99,12 @@ release is withdrawn, are in
   (`CA-13`, `DAR-019`).
 - Watch mode prints the same warnings, link and emission summaries and `-lv`
   records as a one-shot run, on the first build and every rebuild
-  (`DAR-023`).
+  (`DAR-023`), and propagates upstream surface changes transitively through
+  named/star barrels and chained type aliases (`PLN-014`).
+- Glob patterns that explicitly name `node_modules` now scan inside it instead
+  of being excluded by the default `node_modules/**` ignore (`RS-03`); `--help`
+  lists the main `Options:` group before `js_facade_gen compatibility:`
+  (`RS-08`).
 - js_facade_gen command lines: positional inputs (like `-d`),
   `--destination` (like `-o`), `--base-path`, a single library printed to
   stdout when no destination is given, and `--skip-formatting` (a no-op).

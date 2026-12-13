@@ -47,7 +47,7 @@ ID, when a brief cites an entry.
 | D-17 | **Finding IDs are stable**: never renumbered or deleted; commits cite them. | 2026-11-05 |
 | D-18 | **Branches**: `refactor/orchestration` is the working branch; `main` ships and is touched only at a release. | 2026-11-05 |
 | D-20 | **Run-owned compiler state**: no singleton, broad mutable context or serialization lock. | 2026-11-05 |
-| D-22 | **`browserTypes.ts` is generated** from js_facade_gen's table and validated against the SDK; never hand-edited (refined by HD-10). | 2026-11-05 |
+| D-22 | **`browserTypes.ts` is validated against the Dart SDK** (`tools/browserTypes.ts`, refined by HD-10, HD-29). | 2026-11-05 |
 | D-27 | **Reference ledgers change only deliberately**: `test/conformance/ledger.json` and `test/dart/baseline.json`. | 2026-11-05 |
 | D-28 | **Toolchain**: pnpm with a pinned lockfile, tsup ESM bundle, `ts-morph` ≥ 28; generated `*.dart` git-ignored except allow-listed fixtures (refined by D-32). | 2026-11-05 |
 | D-29 | **`docs/history/legacy/` is an exhibit**: not built, not type-checked, not cleaned up. | 2026-11-05 |

@@ -280,6 +280,31 @@ describe("js_facade_gen invocation shapes", () => {
     expect(skipped.stdout).toBe(plain.stdout);
   });
 
+  test("--help lists main Options before js_facade_gen compatibility (RS-08)", async () => {
+    const root = await project({ "x.d.ts": VALID });
+    const result = run(root, "--help");
+    expect(result.status).toBe(0);
+    const optionsIdx = result.stdout.indexOf("Options:");
+    const compatIdx = result.stdout.indexOf("js_facade_gen compatibility:");
+    expect(optionsIdx).toBeGreaterThan(-1);
+    expect(compatIdx).toBeGreaterThan(optionsIdx);
+  });
+
+  test("glob patterns naming node_modules match files inside node_modules (RS-03)", async () => {
+    const root = await project({
+      "node_modules/@types/demo/index.d.ts": VALID,
+      "src/app.d.ts": "export declare const app: number;\n",
+    });
+    const scoped = run(root, "-d", "node_modules/@types/demo/*.d.ts", "-o", "out");
+    expect(scoped.status).toBe(0);
+    expect(existsSync(join(root, "out", "index.dart"))).toBe(true);
+
+    const broad = run(root, "-d", "**/*.d.ts", "-o", "out2");
+    expect(broad.status).toBe(0);
+    expect(existsSync(join(root, "out2", "app.dart"))).toBe(true);
+    expect(existsSync(join(root, "out2", "index.dart"))).toBe(false);
+  });
+
   test.each([
     ["--generate-html", "dart:html"],
     ["--rename-conflicting-types", "distinct Dart names"],

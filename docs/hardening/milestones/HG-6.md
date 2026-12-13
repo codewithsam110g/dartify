@@ -4,9 +4,8 @@
 **Implementer:** the owner's assistant, in one session, at the owner's request to finish v1 without stopping for
 questions (2026-12-12). Planner and implementer roles were one session; the planner rulings below say what was checked.
 **Branch:** `hg-6`, from `refactor/orchestration` at `3cfb9df`.
-**Decisions:** D-09, D-11, D-14, D-24, D-27, E-30, HD-23, HD-26. One new rule, **HD-28** (names Dart reserves or decodes
-alike), applied and proposed in [../pending.md](../pending.md) for the owner's agreement
-([open questions](../../open-questions.md) 1–3).
+**Decisions:** D-09, D-11, D-14, D-24, D-27, E-30, HD-23, HD-26, HD-28 (agreed 2026-12-13; moved from `pending.md` to
+[../decisions-log.md](../decisions-log.md)).
 **Read first:** `docs/process.md` (P5, P6), `docs/hardening/findings.md` (the HG-6 rows), the finding records in
 `docs/hardening/audits/01-closing-17e8aa9/review/findings.md` (CA-04, CA-05, CA-25) and
 `docs/hardening/audits/02-release-17e8aa9/review/findings.md` (DAR-005–DAR-008), and the HG-4 and HG-5 rulings that

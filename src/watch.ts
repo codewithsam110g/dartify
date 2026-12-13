@@ -29,7 +29,10 @@ import { mkdir, rm, writeFile } from "fs/promises";
 import { dirname, resolve } from "path";
 import { ResolvedModuleExport } from "@/symbol/exports";
 import { linkModuleExports, ModuleExportRecord, ModuleExportTable } from "@/symbol/exports";
-import { Symbol } from "@/symbol";
+import { Symbol, SymbolFacet } from "@/symbol";
+import { IRDeclKind } from "@ir/declaration";
+import { IRType } from "@ir/type";
+import { forEachIRType } from "@ir/visit";
 import { sourceFileOfFQN } from "@/symbol/fqn";
 import { SymbolTable } from "@/symbol/table";
 import { createPackageJsBackend } from "@emitter/packagejs/index";
@@ -254,6 +257,42 @@ export class WatchSession {
     const dirty = new Set<string>();
     const memberChanged = new Set<string>();
     let heritageChanged = false;
+    const propagatedNames = new Map<string, Set<string>>();
+    const forwardedNames = new Map<string, Set<string>>();
+    const addNames = (map: Map<string, Set<string>>, key: string, names: Iterable<string>): string[] => {
+      let set = map.get(key);
+      if (!set) map.set(key, (set = new Set()));
+      const added: string[] = [];
+      for (const name of names) {
+        if (!set.has(name)) {
+          set.add(name);
+          added.push(name);
+        }
+      }
+      return added;
+    };
+    const propagate = (from: string, names: Iterable<string>): void => {
+      const fresh = addNames(forwardedNames, from, names);
+      if (fresh.length === 0) return;
+      for (const dependent of dependents.get(from) ?? []) {
+        const depState = this.states.get(dependent);
+        const tokens = depState?.tokens;
+        const observes =
+          !tokens ||
+          hasStarOrNamespaceExport(depState) ||
+          fresh.some((name) => tokens.has(name));
+        if (!observes) continue;
+        const newlyDelivered = addNames(propagatedNames, dependent, fresh);
+        if (!dirty.has(dependent)) {
+          queue.push(dependent);
+        } else if (newlyDelivered.length > 0 && depState) {
+          const delivered = new Set(newlyDelivered);
+          for (const fqn of classOrInterfaceFqns(depState)) memberChanged.add(fqn);
+          const nextOut = forwardedThrough(depState, delivered);
+          if (nextOut.size > 0) propagate(dependent, nextOut);
+        }
+      }
+    };
     const queue = scriptChanged ? [...live] : [...seeds];
     while (queue.length > 0) {
       const file = queue.shift()!;
@@ -302,15 +341,27 @@ export class WatchSession {
       if (previous && changedKeys(previous.heritageKey, next.heritageKey).length > 0) {
         heritageChanged = true;
       }
-      if (changedSurface.length > 0) {
-        // An importer can only observe a changed declaration it names.
-        const names = namesOf(changedSurface);
-        for (const dependent of dependents.get(file) ?? []) {
-          if (dirty.has(dependent)) continue;
-          const tokens = this.states.get(dependent)?.tokens;
-          if (!tokens || [...names].some((name) => tokens.has(name))) queue.push(dependent);
+      const outgoing = namesOf(changedSurface);
+      const exportsChanged =
+        previous !== undefined &&
+        JSON.stringify(previous.moduleExports) !== JSON.stringify(next.moduleExports);
+      if (exportsChanged) {
+        const starChanged =
+          hasStarOrNamespaceExport(previous) || hasStarOrNamespaceExport(next);
+        if (starChanged) {
+          for (const dependent of dependents.get(file) ?? []) {
+            if (!dirty.has(dependent)) queue.push(dependent);
+          }
         }
+        for (const name of exportedNamesOf(previous.moduleExports)) outgoing.add(name);
+        for (const name of exportedNamesOf(next.moduleExports)) outgoing.add(name);
       }
+      const incoming = propagatedNames.get(file);
+      if (incoming && incoming.size > 0) {
+        for (const fqn of classOrInterfaceFqns(next)) memberChanged.add(fqn);
+        for (const name of forwardedThrough(next, incoming)) outgoing.add(name);
+      }
+      if (outgoing.size > 0) propagate(file, outgoing);
     }
     this.analyzeGlobalDeclarers(programFiles.map(([file]) => file));
     const generateTime = lap();
@@ -722,6 +773,95 @@ function namesOf(fqns: readonly string[]): Set<string> {
     }
   }
   return names;
+}
+
+/** Whether `state` has an `export *` or `export * as ns` re-export that forwards names without naming them. */
+function hasStarOrNamespaceExport(state: FileState | undefined): boolean {
+  return state?.moduleExports.some((record) => record.kind === "star" || record.kind === "namespace") ?? false;
+}
+
+function exportedNamesOf(records: readonly ModuleExportRecord[]): Set<string> {
+  const out = new Set<string>();
+  for (const record of records) {
+    if (record.kind === "named") {
+      for (const element of record.elements) {
+        out.add(element.name);
+        if (element.propertyName) out.add(element.propertyName);
+      }
+    } else if (record.kind === "namespace") {
+      out.add(record.alias);
+    } else if (record.kind === "assignment") {
+      out.add(record.expression);
+      if (record.isDefault) out.add("default");
+    }
+  }
+  return out;
+}
+
+function classOrInterfaceFqns(state: FileState): string[] {
+  const result: string[] = [];
+  for (const [fqn, group] of state.groups) {
+    if (group.some((symbol) => symbol.facets.some((facet) => facet.ir.kind === IRDeclKind.Class || facet.ir.kind === IRDeclKind.Interface))) {
+      result.push(fqn);
+    }
+  }
+  return result;
+}
+
+/**
+ * Names `state` forwards onward when upstream declarations named in `incoming`
+ * changed: barrel re-exports (`export *`, `export { X as Y }`) and type aliases
+ * whose right-hand side mentions an incoming name (D-16).
+ */
+function forwardedThrough(state: FileState, incoming: ReadonlySet<string>): Set<string> {
+  const out = new Set<string>();
+  for (const record of state.moduleExports) {
+    if (record.kind === "star") {
+      for (const name of incoming) out.add(name);
+    } else if (record.kind === "namespace") {
+      out.add(record.alias);
+    } else if (record.kind === "named") {
+      for (const element of record.elements) {
+        const local = element.propertyName ?? element.name;
+        if (incoming.has(local)) {
+          out.add(element.name);
+          out.add(local);
+        }
+      }
+    } else if (record.kind === "assignment") {
+      if (incoming.has(record.expression)) {
+        out.add(record.expression);
+        if (record.isDefault) out.add("default");
+      }
+    }
+  }
+  for (const group of state.groups.values()) {
+    for (const symbol of group) {
+      for (const facet of symbol.facets) {
+        if (facet.ir.kind !== IRDeclKind.TypeAlias) continue;
+        if (facetReferencesAny(facet, incoming)) {
+          out.add(facet.ir.name);
+          if (facet.ir.dartName) out.add(facet.ir.dartName);
+        }
+      }
+    }
+  }
+  return out;
+}
+
+function facetReferencesAny(facet: SymbolFacet, names: ReadonlySet<string>): boolean {
+  let matched = false;
+  forEachIRType(facet.ir, (type: IRType) => {
+    if (matched) return;
+    const written = type.reference?.writtenName ?? type.name;
+    for (const segment of written.split(".")) {
+      if (names.has(segment)) {
+        matched = true;
+        return;
+      }
+    }
+  });
+  return matched;
 }
 
 /**

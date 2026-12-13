@@ -88,14 +88,16 @@ export async function collectInputs(
 
   // One scan per pattern, each with every negation applied, so a pattern that
   // matched nothing can be named. The union equals one scan of all of them.
+  // A pattern that itself names `node_modules` opts into scanning there (`RS-03`).
   const globFiles = new Set<string>();
   for (const pattern of positives) {
+    const targetsNodeModules = /(^|[\\/])node_modules([\\/]|$)/.test(pattern);
     const matches = (
       await fg([pattern, ...negatives], {
         cwd,
         onlyFiles: true,
         absolute: true,
-        ignore: ["node_modules/**", "*.min.d.ts"],
+        ignore: targetsNodeModules ? ["*.min.d.ts"] : ["node_modules/**", "*.min.d.ts"],
         caseSensitiveMatch: false,
       })
     )

@@ -18,9 +18,10 @@ number it will keep.
 | Area | Active decisions |
 |------|------------------|
 | types | HD-02, HD-11, HD-24, HD-25, HD-26, HD-27 |
+| names | HD-28 |
 | CLI | HD-04, HD-07, HD-14, HD-15 |
 | generation | HD-16 |
 | exports | HD-05, HD-17, HD-18, HD-19, HD-20, HD-21 |
 | globals | HD-06, HD-22, HD-23 |
 | CI and dependencies | HD-12 |
-| docs and tools | HD-09, HD-10 |
+| docs and tools | HD-09, HD-10, HD-29 |

@@ -42,7 +42,13 @@ export class ProgramIndex {
   constructor(
     public readonly symbols: ReadonlyMap<string, readonly Symbol[]>,
     public readonly outputPathOfFile: ReadonlyMap<string, string>,
+    private readonly topLevelNames?: ReadonlyMap<SymbolFacet, string>,
   ) {}
+
+  /** The Dart name a top-level declaration facet is emitted under. */
+  dartNameOf(facet: SymbolFacet): string {
+    return this.topLevelNames?.get(facet) ?? facet.ir.dartName ?? facet.ir.name;
+  }
 
   /** The emitted Dart type a resolved FQN names, if it emits one. */
   typeTarget(fqn: string): TypeTarget | undefined {
@@ -184,7 +190,7 @@ export class ProgramIndex {
       kind: "type",
       fqn,
       file,
-      dartName: owner ? owner.ir.dartName ?? owner.ir.name : declaration.dartName ?? declaration.name,
+      dartName: owner ? this.dartNameOf(owner) : this.dartNameOf(facet),
       typeParams: declaration.typeParams ?? [],
       facet,
     };

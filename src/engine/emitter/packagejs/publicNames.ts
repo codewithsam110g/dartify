@@ -53,6 +53,8 @@ export interface PublicNameEmitters {
   emitFunction: typeof emitFunction;
   emitVariable: typeof emitVariable;
   emitTypeParams: typeof emitTypeParams;
+  /** Optional rewrite of a top-level public Dart name (e.g. leading `_` in `js_interop`). */
+  publicName?: (dartName: string) => string;
 }
 
 const PACKAGE_JS_EMITTERS: PublicNameEmitters = { emitFunction, emitVariable, emitTypeParams };
@@ -137,7 +139,7 @@ export function planPublicNames(
           if (element.name !== path[0] && element.name !== "default") namespaceRename = true;
           exportFrom(
             declaredIn,
-            facets.map((facet) => facet.ir.dartName ?? facet.ir.name),
+            facets.map((facet) => index.dartNameOf(facet)),
           );
           continue;
         }
@@ -147,9 +149,10 @@ export function planPublicNames(
           symbol.facets.some((facet) => facet.namespace === "value");
         const overloaded = facets.filter((facet) => facet.ir.kind === IRDeclKind.Function).length > 1;
         for (const facet of facets) {
-          const own = facet.ir.dartName ?? facet.ir.name;
+          const own = index.dartNameOf(facet);
           // The same spelling the semantic pass gives a declaration of that name.
-          const base = legalDartName(element.name, facet.namespace === "value" ? "value" : "type");
+          const legal = legalDartName(element.name, facet.namespace === "value" ? "value" : "type");
+          const base = emitters.publicName ? emitters.publicName(legal) : legal;
           let expected = dual && facet.namespace === "value" ? valuePrefix(base) : base;
           if (overloaded && facet.ir.kind === IRDeclKind.Function) {
             expected += own.match(/_\d+$/)?.[0] ?? "";
@@ -261,7 +264,7 @@ function aliasFor(
   const typeFacet = index.typeFacet(fqn);
   if (!typeFacet || typeFacet !== facet) return undefined;
   const typeParams = (facet.ir as { typeParams?: readonly IRTypeParam[] }).typeParams ?? [];
-  const own = facet.ir.dartName ?? facet.ir.name;
+  const own = index.dartNameOf(facet);
   const source =
     target.declaredIn === input.sourceFile
       ? own

@@ -2,22 +2,27 @@
 
 All notable changes to this project will be documented in this file.
 
-## [2.0.0] — unreleased
+## [1.1.0] — unreleased
 
-Adds a second output format; the default output is unchanged (D-06, D-34, D-35).
+Adds the `dart:js_interop` output format (`--target js_interop`); the default
+`package:js` output is unchanged (D-06, D-34, D-35, D-36).
 
 ### Added
 
 - `--target js_interop` writes `dart:js_interop` bindings: extension types over
   `JSObject`, object-literal factories for interfaces, `package:web` for DOM
-  types, `JSArray`, `JSPromise`, `JSFunction` and `JSAny?` at the boundary, and
+  types, `JSArray`, `JSPromise`, `JSFunction` and `JSAny?` at the boundary,
+  `JSSymbol` for symbol index keys, `JS$toString` (matching HD-28) for `Object`
+  members, `$`-prefixed public names for leading-underscore exports (with
+  `@JS("_…")`), `{@inheritDoc}` stripped from doc comments, and
   `dart:js_interop_unsafe` for keys `@JS` cannot spell. Generated libraries
   need `web: ^1.1.0`. Also available as `target` on `Transpiler`,
   `WatchSession` and `Transpiler.transpileFromString`, and in watch mode.
 - `--target package:js` names the default explicitly.
 - `pnpm test:dart` runs a second Dart gate for the js_interop output:
-  analysis, dart2js compilation of every generated library, and the runtime
-  probes of the package:js gate against the js_interop libraries.
+  analysis, `dart compile js` and `dart compile wasm` compilation of every
+  generated library, and the runtime probes of the package:js gate against the
+  js_interop libraries.
 - js_interop output compiles under dart2js for all 26 real npm packages in
   `pnpm real-packages` ([docs/v2-real-packages.md](docs/v2-real-packages.md)):
   type parameters are bounded by `JSAny?`, and heritage Dart forbids is left

@@ -34,7 +34,7 @@ ID, when a brief cites an entry.
 | D-03 | Process: **D3**, per `docs/process.md` (refined by D-33). | 2026-11-05 |
 | D-04 | **No commits by implementation agents**; the planner commits after review. **No AI attribution** anywhere. | 2026-11-05 |
 | D-05 | **v1 is a js_facade_gen drop-in targeting `package:js`**; never propose moving the primary backend to `dart:js_interop` (refined by D-31). | 2026-11-05 |
-| D-07 | **The next published version is `1.0.0`**; no intermediate point releases; optional `1.0.0-beta.n` under npm `next`. | 2026-11-05 |
+| D-07 | **The next published version is `1.0.0`**; no intermediate point releases; optional `1.0.0-beta.n` under npm `next` (refined by D-36). | 2026-11-05 |
 | D-08 | **Input is declaration files only**: no function-body, statement, implementation-inference or expression lowering. | 2026-11-05 |
 | D-09 | **Never degrade silently**: every unrepresentable construct stays visible and gets a diagnostic. | 2026-11-05 |
 | D-10 | **Degrade to a named, documented typedef**, never bare `dynamic` at a use site. | 2026-11-05 |
@@ -53,8 +53,9 @@ ID, when a brief cites an entry.
 | D-29 | **`docs/history/legacy/` is an exhibit**: not built, not type-checked, not cleaned up. | 2026-11-05 |
 | D-31 | **js_facade_gen parity is a floor, not the goal**: type safety and better DX over `dynamic`; every departure is recorded. | 2026-11-05 |
 | D-33 | **Who implements is chosen per piece of work**: the planner does small work itself, an implementer takes brief-sized work; same rules either way. | 2026-11-23 |
-| D-34 | **The v2 js_interop backend**: `--target js_interop` emits extension types over `dart:js_interop` and `package:web` from the same IR and names as package:js output. | 2026-12-12 |
-| D-35 | **js_interop output on real packages**: bounds become `JSAny?`; heritage Dart forbids is left out with a diagnostic; partner setters; strict import prefixes; primitive-only conversion. | 2026-12-12 |
+| D-34 | **The `dart:js_interop` backend**: `--target js_interop` emits extension types over `dart:js_interop` and `package:web` from the same IR and names as package:js output (`JS$toString` for `Object` members, `$name` for leading-`_` exports). | 2026-12-13 |
+| D-35 | **js_interop output on real packages**: bounds become `JSAny?`; heritage Dart forbids is left out with a diagnostic; partner setters; strict import prefixes; primitive-only conversion. | 2026-12-13 |
+| D-36 | **Release order and `1.1.0` versioning**: `1.0.0` ships `package:js` first; `--target js_interop` is strictly additive and ships next as `1.1.0` (refines D-07, D-30). | 2026-12-13 |
 | HD-01 | The hardening gate keeps its decisions, register and briefs in `docs/hardening/`; imported audits are documents only. | 2026-11-05 |
 | HD-08 | CI pins the exact Dart SDK of the analyzer baseline; the SDK and `test/dart/baseline.json` change together. | 2026-11-05 |
 | HD-13 | **TypeScript syntax errors are generation failures**: every one reported with `file:line:col TSnnnn`, nothing written, exit 1 (refined by HD-16). | 2026-11-05 |
@@ -67,7 +68,7 @@ ID, when a brief cites an entry.
 | pipeline | D-19 |
 | symbols | D-21 |
 | emitter | D-23, D-24, D-25, D-26 |
-| release | D-30 |
+| release | D-30, D-36 |
 | toolchain | D-32 |
 
 Hardening decisions by area are listed in [hardening/decisions.md](hardening/decisions.md).

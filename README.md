@@ -379,7 +379,7 @@ extension type Point._(JSObject _$Point) implements JSObject {
   external set x(num value);
   external static Point origin();
   @JS("toString")
-  external String toString_();
+  external String JS$toString();
 }
 
 extension type Options._(JSObject _$Options) implements JSObject {
@@ -407,7 +407,9 @@ external JSPromise<JSArray<JSDate>> when(JSDate d);
 | a call signature | `call` on the class | `call` method through `Reflect.apply` |
 
 What `dart:js_interop` rules out is never silent: a member named like an
-`Object` member (`toString`) takes a trailing `_` and keeps its key; a static
+`Object` member (`toString`) binds as `JS$toString` (matching HD-28) and keeps
+its key; leading-underscore exports (`_helper`) become public `$`-prefixed names
+(`$helper` with `@JS("_helper")`); a static
 that clashes with an inherited instance member is a top-level `Owner_name`
 binding; heritage on a JavaScript type with no extension type to implement is
 dropped with the `HERITAGE_DROPPED` diagnostic and a comment on the type; a

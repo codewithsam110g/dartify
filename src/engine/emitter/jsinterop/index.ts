@@ -1,5 +1,6 @@
 import { basename } from "path";
 import { Symbol, SymbolFacet } from "@/symbol";
+import { sourceFileOfFQN } from "@/symbol/fqn";
 import { IRDeclKind } from "@ir/declaration";
 import {
   Backend,
@@ -60,11 +61,72 @@ const JS_INTEROP_EMITTERS: PublicNameEmitters = {
   emitFunction: (facet, context) => emitFunction(facet, asJs(context)),
   emitVariable: (facet, context) => emitVariable(facet, asJs(context)),
   emitTypeParams,
+  publicName: (name) => (name.startsWith("_") ? `$${name.slice(1)}` : name),
 };
+
+/**
+ * Leading-underscore top-level exports (`_helper`, `_`) would be Dart-private
+ * and unreachable from other libraries; in `js_interop` output they are
+ * renamed to `$helper` / `$` (suffixed on collision) while keeping `@JS("_…")`
+ * (D-34).
+ */
+function allocatePublicTopLevelNames(
+  symbols: ReadonlyMap<string, readonly Symbol[]>,
+): Map<SymbolFacet, string> {
+  const byFile = new Map<string, { fqn: string; facet: SymbolFacet }[]>();
+  for (const [fqn, group] of symbols) {
+    const file = sourceFileOfFQN(fqn);
+    const list = byFile.get(file) ?? [];
+    for (const symbol of group) {
+      for (const facet of symbol.facets) {
+        if (!facet.emit || facet.ir.modifiers.isAnonymousDefault) continue;
+        list.push({ fqn, facet });
+      }
+    }
+    byFile.set(file, list);
+  }
+  const renamed = new Map<SymbolFacet, string>();
+  for (const entries of byFile.values()) {
+    const taken = new Set<string>(JS_INTEROP_CORE_NAMES);
+    const privateEntries: { fqn: string; facet: SymbolFacet; raw: string }[] = [];
+    for (const entry of entries) {
+      const raw = entry.facet.ir.dartName ?? entry.facet.ir.name;
+      if (raw.startsWith("_")) privateEntries.push({ ...entry, raw });
+      else taken.add(raw);
+    }
+    privateEntries.sort(
+      (a, b) => a.facet.origin.sourceOrder - b.facet.origin.sourceOrder || a.fqn.localeCompare(b.fqn),
+    );
+    for (const { facet, raw } of privateEntries) {
+      const stem = `$${raw.slice(1)}`;
+      let candidate = stem;
+      let suffix = 2;
+      while (taken.has(candidate)) candidate = `${stem}_${suffix++}`;
+      taken.add(candidate);
+      renamed.set(facet, candidate);
+    }
+  }
+  return renamed;
+}
 
 /** The emit context every jsinterop library is rendered with carries `needs`; the shared helpers pass it through. */
 function asJs(context: EmitContext): JsEmitContext {
   return (context as JsEmitContext).needs ? (context as JsEmitContext) : { ...context, needs: { unsafe: false } };
+}
+
+/** Keeps only minted aliases whose Dart name is actually referenced in `body`. */
+function reachableMinted(
+  minted: readonly { symbol: Symbol; facet: SymbolFacet }[],
+  body: readonly string[],
+  index: ProgramIndex,
+): { symbol: Symbol; facet: SymbolFacet }[] {
+  if (minted.length === 0) return [];
+  const words = new Set<string>();
+  for (const line of body) {
+    if (line.trimStart().startsWith("//")) continue;
+    for (const match of line.matchAll(/[A-Za-z_$][\w$]*/g)) words.add(match[0]);
+  }
+  return minted.filter(({ facet }) => words.has(index.dartNameOf(facet)));
 }
 
 export function createJsInteropBackend(options: JsInteropOptions = {}): Backend {
@@ -72,7 +134,8 @@ export function createJsInteropBackend(options: JsInteropOptions = {}): Backend 
     id: "js_interop",
     renderLibraries(inputs: readonly LibraryInput[], session?: RenderSession): Map<string, RenderedLibrary> {
       if (inputs.length === 0) return new Map();
-      const index = new ProgramIndex(inputs[0].program.symbols, inputs[0].outputPathOfFile);
+      const topLevelNames = allocatePublicTopLevelNames(inputs[0].program.symbols);
+      const index = new ProgramIndex(inputs[0].program.symbols, inputs[0].outputPathOfFile, topLevelNames);
       const routes = planRoutes(inputs[0].program, options.jsRoot);
       const drafts = new Map<string, LibraryDraft>();
       for (const input of inputs) {
@@ -203,9 +266,10 @@ function renderLibrary(input: LibraryInput, index: ProgramIndex, options: JsInte
   body.push(...names.aliasLines);
   diagnostics.push(...names.diagnostics);
 
-  if (minted.length > 0) {
+  const mintedToEmit = reachableMinted(minted, body, index);
+  if (mintedToEmit.length > 0) {
     body.push(...TYPE_DEFINITIONS_HEADER, "");
-    minted.forEach(emitOne);
+    mintedToEmit.forEach(emitOne);
   }
 
   const directives = names.directives;
@@ -217,13 +281,18 @@ function renderLibrary(input: LibraryInput, index: ProgramIndex, options: JsInte
     });
     directives.sort((a, b) => a.uri.localeCompare(b.uri));
   }
-  const finished = plan.finish(body.join("\n").replace(/\n+$/, ""), minted.length > 0 ? [] : TYPE_DEFINITIONS_HEADER);
+  const finished = plan.finish(body.join("\n").replace(/\n+$/, ""), mintedToEmit.length > 0 ? [] : TYPE_DEFINITIONS_HEADER);
 
   const interop = `import '${JS_INTEROP}';`;
   const unsafe = `import '${JS_INTEROP_UNSAFE}';`;
-  // A library of re-exports and aliases alone names nothing from dart:js_interop.
+  // A library of re-exports and aliases alone names nothing from dart:js_interop;
+  // strip comment lines so doc text mentioning `@JS(` or `.toJS` never forces an unused import.
+  const codeOnly = finished.body
+    .split("\n")
+    .filter((line) => !line.trimStart().startsWith("//"))
+    .join("\n");
   const usesInterop =
-    context.needs.unsafe || finished.imports.includes(interop) || /@JS\(|\.toJS\b|\.toDart/.test(finished.body);
+    context.needs.unsafe || finished.imports.includes(interop) || /@JS\(|\.toJS\b|\.toDart/.test(codeOnly);
   const imports = [
     ...(usesInterop ? [interop] : []),
     ...(context.needs.unsafe ? [unsafe] : []),
@@ -262,7 +331,7 @@ function exportKeyOf(input: LibraryInput, index: ProgramIndex, routes: RoutePlan
       ? (record.resolvedElements ?? []).flatMap((element) =>
           element.fqns.map((fqn) =>
             (index.symbols.get(fqn) ?? []).flatMap((symbol) =>
-              symbol.facets.filter((facet) => facet.emit).map((facet) => facet.ir.dartName ?? facet.ir.name),
+              symbol.facets.filter((facet) => facet.emit).map((facet) => index.dartNameOf(facet)),
             ),
           ),
         )
@@ -275,10 +344,15 @@ function emitFacet(facet: SymbolFacet, context: JsEmitContext, fqn: string): Emi
   if (facet.ir.modifiers.isAnonymousDefault) return emitAnonymousDefault(facet);
   if (context.index.isOwningAlias(facet)) return { lines: [], diagnostics: [] };
   const owner = context.index.aliasOwnerOf(fqn);
-  if (owner) {
+  const resolvedName = context.index.dartNameOf(owner ?? facet);
+  if (owner || resolvedName !== (facet.ir.dartName ?? facet.ir.name)) {
     facet = {
       ...facet,
-      ir: { ...facet.ir, dartName: owner.ir.dartName ?? owner.ir.name, ...(owner.ir.jsDoc ? { jsDoc: owner.ir.jsDoc } : {}) },
+      ir: {
+        ...facet.ir,
+        dartName: resolvedName,
+        ...(owner?.ir.jsDoc ? { jsDoc: owner.ir.jsDoc } : {}),
+      },
     };
   }
   const scoped: JsEmitContext = { ...context, currentFQN: fqn };

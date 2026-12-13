@@ -38,6 +38,8 @@ export const PACKAGE_WEB = "package:web/web.dart";
 export interface JsEmitContext extends EmitContext {
   /** Set when a member binds through `dart:js_interop_unsafe`, which the library then imports. */
   needs: { unsafe: boolean };
+  /** Alias FQNs currently being probed by `aliasLowering`, guarding against cyclic recursion. */
+  visitingAliases?: ReadonlySet<string>;
 }
 
 export interface Emitted {
@@ -375,7 +377,8 @@ function reference(type: IRType, context: EmitContext): Emitted {
           : target.dartName;
     const args = padTypeArguments(type.genericArgs ?? [], target.typeParams, context);
     if (target.facet.ir.kind === "typeAlias") {
-      const lowering = aliasLowering(target, type.genericArgs, context, new Set([target.fqn]));
+      const seen = new Set((context as JsEmitContext).visitingAliases);
+      const lowering = aliasLowering(target, type.genericArgs, context, seen);
       const text = `${name}${args}`;
       // An alias of a Dart primitive (`type Id = string` is `typedef Id = String;`)
       // cannot be a type argument: there it is spelled as the JavaScript type.
@@ -427,12 +430,13 @@ function aliasLowering(
   context: EmitContext,
   seen: Set<string>,
 ): AliasLowering {
-  if (typedefCycle(target.facet, context)) return { admitsNull: true };
+  if (seen.has(target.fqn) || typedefCycle(target.facet, context)) return { admitsNull: true };
+  seen.add(target.fqn);
   const alias = target.facet.ir as IRTypeAlias;
   if (alias.type.kind === TypeKind.Function) return { admitsNull: alias.type.isNullable };
   if (aliasUnionDisplay(alias.type, withTypeParams(context, target.typeParams))) return { admitsNull: true };
-  const environment = withSubstitution({ ...context, scope: new Map() }, target.typeParams, args, context);
-  void seen;
+  const base: JsEmitContext = { ...(context as JsEmitContext), scope: new Map(), visitingAliases: seen };
+  const environment = withSubstitution(base, target.typeParams, args, context);
   const lowered = emit(alias.type, environment);
   return {
     admitsNull: lowered.admitsNull,

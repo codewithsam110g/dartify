@@ -910,6 +910,28 @@ describe("watch mode equals a cold compilation after every edit", () => {
     ]);
   }, timeout(180_000));
 
+  test("dart:js_interop 2-hop alias and barrel re-export edits (D-16, D-34)", async () => {
+    const root = mkdtempSync(join(tmpdir(), "dartify-differential-jsi-alias-"));
+    roots.push(root);
+    const write = (name: string, content: string) => writeFileSync(join(root, name), content);
+    write("a.d.ts", "export interface Foo { x: number; }\nexport type Id = string;\n");
+    write("mid.d.ts", 'import { Id } from "./a";\nexport type Alias = Id;\n');
+    write("barrel.d.ts", 'export { Id } from "./a";\n');
+    write(
+      "use.d.ts",
+      'import { Alias } from "./mid";\nimport { Id } from "./barrel";\nexport declare function list(x?: Alias): Array<Alias>;\nexport declare function fromBarrel(y?: Id): Array<Id>;\n',
+    );
+    const files = ["a.d.ts", "mid.d.ts", "barrel.d.ts", "use.d.ts"].map((name) => join(root, name));
+    const outDir = join(root, "out");
+    const session = new WatchSession({ files, outDir, target: "js_interop" });
+
+    await expectEquivalent(await session.build(), files, outDir, "initial build", undefined, "js_interop");
+    write("a.d.ts", "export interface Foo { x: number; }\nexport type Id = Foo;\n");
+    await expectEquivalent(await session.build([join(root, "a.d.ts")]), files, outDir, "primitive alias -> object", undefined, "js_interop");
+    write("a.d.ts", "export interface Foo { x: number; }\nexport type Id = string | null;\n");
+    await expectEquivalent(await session.build([join(root, "a.d.ts")]), files, outDir, "object alias -> nullable primitive", undefined, "js_interop");
+  }, timeout(60_000));
+
   // ~15 s of cold three.js compilations: `pnpm test:incremental` and CI.
   test.skipIf(process.env.DARTIFY_INCREMENTAL !== "1")("three.js edit sequence", async () => {
     await runCorpus("def_files/three", ["src/Three.Core.d.ts"], [

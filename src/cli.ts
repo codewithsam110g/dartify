@@ -92,6 +92,7 @@ const argv = yargs(hideBin(process.argv))
     choices: ["package:js", "js_interop"],
     describe: "Output format: package:js (the default, js_facade_gen-compatible) or js_interop (dart:js_interop with package:web)",
     default: "package:js",
+    group: MAIN_OPTIONS,
   })
   .option("tsconfig", {
     alias: "p",

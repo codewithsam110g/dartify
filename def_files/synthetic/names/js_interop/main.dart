@@ -2,7 +2,7 @@
 // calls as ../main.dart. Expected output: ../main.expected, unchanged.
 //
 // Differences that follow from extension types: a method named like an Object member
-// takes a trailing `_` when its name was kept (`toString_`); a call signature is a Dart
+// takes `JS$toString` (matching HD-28); a call signature is a Dart
 // `call` method, so the object is invoked directly; and a redeclared member keeps its own
 // TypeScript signature (no override arity expansion), so the grandparent's arity is
 // reached through the grandparent's type, as in TypeScript.
@@ -25,7 +25,7 @@ void main() {
   print(number.JS$toString(2));
   print(number.JS$hashCode);
   print(Num.JS$runtimeType);
-  print(Plain().toString_(8));
+  print(Plain().JS$toString(8));
   // PLN-012: a method named call, and a call signature beside one.
   print(makeCaller().JS$call(7));
   print(callable('x'));

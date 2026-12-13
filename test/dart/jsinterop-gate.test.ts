@@ -211,6 +211,12 @@ describe.skipIf(!ENABLED)("Dart acceptance gate, dart:js_interop output", () => 
     run("dart", ["compile", "js", "-o", "everything.js", "web/everything.dart"], root);
   }, 900_000);
 
+  test("dart2wasm accepts every generated library", () => {
+    mkdirSync(join(root, "web"), { recursive: true });
+    writeFileSync(join(root, "web", "everything.dart"), importEverything(root, ["js_interop", "conformance", "generic_consumers"]));
+    run("dart", ["compile", "wasm", "-o", "everything.wasm", "web/everything.dart"], root);
+  }, 900_000);
+
   for (const probe of PROBES) {
     test(`dart2js output matches the package:js probe at runtime: ${probe.name}`, () => {
       mkdirSync(join(root, "web"), { recursive: true });
@@ -244,7 +250,7 @@ describe.skipIf(!ENABLED)("Dart acceptance gate, dart:js_interop output", () => 
 
   test("generic bindings reject what TypeScript rejects", () => {
     // The js_interop counterparts of the package:js gate's negative generics. A function alias is a
-    // JSFunction here, so a callback of the wrong type is not an analysis error (open question 13).
+    // JSFunction here, so a callback of the wrong type is not an analysis error (D-34).
     mkdirSync(join(root, "negative_generics"), { recursive: true });
     for (const file of fg.sync(`${SYNTHETIC}/generics/negative/js_interop/*.dart`)) {
       copyFileSync(resolve(file), join(root, "negative_generics", basename(file)));

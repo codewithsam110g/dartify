@@ -132,7 +132,7 @@ describe("dart:js_interop declarations", () => {
 
   test("a member named like an Object member is renamed and keeps its key", async () => {
     const dart = await jsInterop("export declare class T { toString(): string; }\n");
-    expect(dart).toContain(['  @JS("toString")', "  external String toString_();"].join("\n"));
+    expect(dart).toContain(['  @JS("toString")', "  external String JS$toString();"].join("\n"));
   });
 
   test("a static that clashes with an inherited instance member is a top-level binding", async () => {
@@ -301,5 +301,37 @@ describe("shapes from real packages (D-34)", () => {
     const v1Main = [...v1.files.values()].find((file) => file.outputPath.endsWith("/main.dart"))!;
     expect(v1Main.content).toContain("import 'node.dart' as node;");
     expect(v1Main.content).toContain("import 'static.dart' as static;");
+  });
+
+  test("doc comments mentioning @JS or .toJS do not emit an unused dart:js_interop import", async () => {
+    const dart = await jsInterop("/** Pass @JS('foo') or call .toJS on a callback. */\nexport const enum Pure { A = 1 }\n");
+    expect(dart).not.toContain("import 'dart:js_interop';");
+    expect(dart).toContain("abstract final class Pure");
+  });
+
+  test("symbol index signatures bind JSSymbol without minting an unused Symbol typedef", async () => {
+    const dart = await jsInterop("export interface SymMap { [k: symbol]: string; }\n");
+    expect(dart).toContain("external String operator [](JSSymbol key);");
+    expect(dart).toContain("external void operator []=(JSSymbol key, String value);");
+    expect(dart).not.toContain("typedef Symbol =");
+  });
+
+  test("overloaded leading-underscore exports become $-prefixed public names and {@inheritDoc} is stripped", async () => {
+    const dart = await jsInterop(
+      [
+        "/** {@inheritDoc Foo} Helper doc. */",
+        "export declare function _helper(a: number): number;",
+        "export declare function _helper(a: string): string;",
+        "/** {@inheritDoc} */",
+        "export declare class _Box { v: number; }",
+        "export declare function useBox(b: _Box): void;",
+      ].join("\n"),
+    );
+    expect(dart).toContain('@JS("_helper")\nexternal num $helper_1(num a);');
+    expect(dart).toContain('@JS("_helper")\nexternal String $helper_2(String a);');
+    expect(dart).toContain('@JS("_Box")\nextension type JS$_Box._(JSObject _$JS$_Box)');
+    expect(dart).toContain("external void useBox(JS$_Box b);");
+    expect(dart).toContain("/// Helper doc.");
+    expect(dart).not.toContain("@inheritDoc");
   });
 });

@@ -69,7 +69,8 @@ import {
  * - A static member conflicts with an inherited instance member of the same
  *   name; one of a pair is then a top-level binding.
  * - No member may be named like a member of `Object` (`toString`, `hashCode`,
- *   `noSuchMethod`, `runtimeType`): such a JavaScript member gets a trailing `_`.
+ *   `noSuchMethod`, `runtimeType`): such a JavaScript member binds as `JS$name`
+ *   (matching HD-28).
  * - A getter's type must be a subtype of its setter's.
  * - `@JS('key')` on a member reads any key except one that contains `.` or `,`,
  *   or is empty; a top-level `@JS('a.b')` path reads any segments except those.
@@ -96,7 +97,10 @@ function jsAnnotation(path: string, indent = ""): string {
 }
 
 function docs(node: { jsDoc?: string }, indent = ""): string[] {
-  return dartDocLines(node.jsDoc, indent);
+  if (!node.jsDoc) return [];
+  // Dart's analyzer warns on TypeScript's `{@inheritDoc}` tag as an unknown doc directive.
+  const cleaned = node.jsDoc.replace(/\{@inheritDoc\b[^}]*\}/g, "").trim();
+  return cleaned ? dartDocLines(cleaned, indent) : [];
 }
 
 // ---------------------------------------------------------------------------
@@ -139,6 +143,14 @@ function nullableText(text: string): string {
 // ---------------------------------------------------------------------------
 // Bindings through dart:js_interop_unsafe
 
+function bareTypeName(text: string): string {
+  return withoutImportTokens(text)
+    .replace(/\/\*[\s\S]*?\*\//g, "")
+    .trim()
+    .replace(/\?$/, "")
+    .replace(/^\w+\./, "");
+}
+
 /**
  * How a JavaScript value of type `type` reads back into its Dart spelling after
  * `getProperty<js>`: `.toDart` for strings and booleans, `.toDartDouble` for
@@ -147,7 +159,7 @@ function nullableText(text: string): string {
 function fromJs(expression: string, type: Emitted): string {
   if (!isDartPrimitive(type)) return expression;
   const optional = type.admitsNull ? "?" : "";
-  const getter = /JSNumber?\??$/.test(type.js) ? "toDartDouble" : "toDart";
+  const getter = bareTypeName(type.js) === "JSNumber" ? "toDartDouble" : "toDart";
   return `${expression}${optional}.${getter}`;
 }
 
@@ -164,13 +176,8 @@ function toJs(expression: string, type: Emitted): string {
  * the TypeScript type in a comment (`Event /* Event&T *\/`).
  */
 function isDartPrimitive(type: Emitted): boolean {
-  const bare = (text: string) =>
-    withoutImportTokens(text)
-      .replace(/\/\*[\s\S]*?\*\//g, "")
-      .trim()
-      .replace(/\?$/, "")
-      .replace(/^\w+\./, "");
-  return ["JSString", "JSNumber", "JSBoolean"].includes(bare(type.js)) && bare(type.text) !== bare(type.js);
+  const js = bareTypeName(type.js);
+  return ["JSString", "JSNumber", "JSBoolean"].includes(js) && bareTypeName(type.text) !== js;
 }
 
 interface UnsafeSite {
@@ -340,11 +347,11 @@ function ownerObject(owner: Owner): string {
   return owner.objectName;
 }
 
-/** The Dart name a member is written with: its own, or with a trailing `_` when every Dart object has it. */
+/** The Dart name a member is written with: its own, or `JS$name` when every Dart object has it (HD-28). */
 function memberName(member: IRBindingName, owner: Owner, isStatic: boolean): string {
-  let name = dartName(member);
-  if (!OBJECT_MEMBERS.has(name)) return name;
-  name = `${name}_`;
+  const raw = dartName(member);
+  if (!OBJECT_MEMBERS.has(raw)) return raw;
+  let name = `JS$${raw}`;
   while (owner.used.has(name) || owner.used.has(`static:${name}`) || owner.instanceNames.has(name)) name = `${name}_`;
   void isStatic;
   return name;
@@ -356,7 +363,7 @@ function annotationFor(name: string, key: string, indent: string): string[] {
 
 /** A static that would collide with an instance member is a top-level `Owner_name`. */
 function staticBinding(member: IRBindingName, owner: Owner, name: string): { topLevel: boolean; name: string } {
-  if (!owner.instanceNames.has(name)) return { topLevel: false, name };
+  if (!owner.instanceNames.has(name) && !owner.used.has(name)) return { topLevel: false, name };
   const binding = `${owner.dartName}_${dartName(member)}`;
   owner.context.plan.declarePublic(binding);
   return { topLevel: true, name: binding };
@@ -572,6 +579,7 @@ function emitAccessors(
 function indexKey(type: IRType, context: JsEmitContext): string {
   if (type.kind === TypeKind.String) return core("String", context);
   if (type.kind === TypeKind.Number) return core("int", context);
+  if (type.kind === TypeKind.Unsupported && type.originalText === "symbol") return jsType("JSSymbol", context);
   return jsType("JSAny", context);
 }
 

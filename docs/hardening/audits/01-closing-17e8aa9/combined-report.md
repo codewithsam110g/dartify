@@ -5,8 +5,8 @@ This report merges three bodies of work into one verified defect list for the
 
 | Source | Folder | IDs | Author |
 |---|---|---|---|
-| Closing v1 audit | [`10-closing-17e8aa9/`](review/master.md) | `CA-01`–`CA-31` | Claude session |
-| Independent release audit (`codex-audit` branch, merged unchanged) | [`10-release-17e8aa9/`](../02-release-17e8aa9/review/master.md) | `DAR-001`–`DAR-023` | Codex session |
+| Closing v1 audit | [`10-closing-17e8aa9/`](review/master.md) | `CA-01`–`CA-31` | independent review session |
+| Independent release audit (`codex-audit` branch, merged unchanged) | [`10-release-17e8aa9/`](../02-release-17e8aa9/review/master.md) | `DAR-001`–`DAR-023` | independent review session |
 | Fresh-session verification of both | [`11-closing-verification.md`](verification-pass1.md) and this file | adds `CA-32`, `CA-33` | this session |
 
 Both audits target `17e8aa9`. The branch head when verified was `3d5276c`; between them, no file under
@@ -41,21 +41,21 @@ list as known issues.
 ## How it was verified
 
 - Dart SDK 3.13.7 (the baseline SDK), `package:js` 0.6.7, Node 22.23.4,
-  pnpm 10.9.0, Linux x64. The codex audit used macOS arm64 with Dart 3.13.5,
+  pnpm 10.9.0, Linux x64. The release audit used macOS arm64 with Dart 3.13.5,
   so this is also a second-platform reproduction.
 - **CA findings:** every `10-closing-17e8aa9/fixtures/` reproducer was re-run.
   Each backend fixture was generated in its own CLI run and analyzed. The
   runtime cases were compiled with dart2js and executed under Node.
   Test-coverage claims were checked by **reverting the fix and running the
   suite**. Detail: [`11-closing-verification.md`](verification-pass1.md).
-- **DAR findings:** the codex probes depend on a gitignored `work/` snapshot
+- **DAR findings:** the release-audit probes depend on a gitignored `work/` snapshot
   and macOS paths, so **every DAR trigger was rebuilt from its "Minimal
   trigger" text** and checked the same way. Strict `tsc --noEmit` is 0 errors
   for every input except `DAR-019`'s deliberately missing type. Each case got
   its own CLI run and `dart analyze`. Type-loss claims were checked with
   real Dart consumers, runtime claims with dart2js and Node, and watch claims with
   a `WatchSession` harness compared byte-for-byte to cold builds.
-- All 64 codex evidence references outside `work/` exist in the merged
+- All 64 release-audit evidence references outside `work/` exist in the merged
   folder. The 23 into `work/` (the captured source snapshot) are covered by
   each finding's SHA-pinned GitHub permalink.
 

@@ -1,6 +1,6 @@
 # 02 — Independent release audit of `17e8aa9`
 
-Independent release audit of the `1.0.0` candidate (Codex session, `codex-audit` branch, merged unchanged), findings
+Independent release audit of the `1.0.0` candidate (`codex-audit` branch, merged unchanged), findings
 `DAR-001`–`DAR-023`. Its combined verification with the closing audit is in
 [../01-closing-17e8aa9/combined-report.md](../01-closing-17e8aa9/combined-report.md). Imported at D3 intake on
 2026-11-05.

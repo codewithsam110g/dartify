@@ -872,7 +872,7 @@ describe("watch mode equals a cold compilation after every edit", () => {
     async (label, tsconfig, initial, inputs, steps) => {
       await runStateSteps(label, initial, inputs, steps, tsconfig);
     },
-    60_000,
+    timeout(60_000),
   );
 
   test("Leaflet edit sequence", async () => {

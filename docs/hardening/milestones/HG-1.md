@@ -1,7 +1,7 @@
 # HG-1 brief: toolchain and CI
 
 **Status:** Done (2026-11-05, merged into `refactor/orchestration`, `838c4e5`)
-**Implementer:** a fresh `implementer` (Sonnet 5.5, high)
+**Implementer:** a fresh `implementer` (agent default)
 **Branch:** `hg-1`, in a worktree the planner creates from `refactor/orchestration`.
 **Decisions:** D-14, D-28, **HD-08**, **HD-12**.
 **Read first:** `docs/process.md`, this brief, `docs/hardening/decisions.md` (HD-08, HD-12),

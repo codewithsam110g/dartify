@@ -20,7 +20,7 @@ Effect: user authorized adding only `/audit/10-release-17e8aa9/` to local `.git/
 
 ## Method constraints
 
-The user supplied the outside-audit skill at `~/.claude-shared/d3/codex-skills/audit/SKILL.md`. Repository and git remain read-only after the explicitly authorized local exclude entry. All new audit artifacts, probes, installs and build outputs stay in this ignored folder. No subagents. Memory instructions are present in this session; project memory has not been consulted and will not be used to shape this outside audit. This is not a confirmed memory-disabled audit-profile session.
+The user supplied the outside-audit skill (`<D3 audit skill>`). Repository and git remain read-only after the explicitly authorized local exclude entry. All new audit artifacts, probes, installs and build outputs stay in this ignored folder. No subagents. Memory instructions are present in this session; project memory has not been consulted and will not be used to shape this outside audit. This is not a confirmed memory-disabled audit-profile session.
 
 ## Evidence requirements and Git constraint (verbatim)
 

@@ -1,6 +1,6 @@
 # 01 — Closing v1 audit of `17e8aa9`
 
-Closing audit of the `1.0.0` candidate (Claude session), findings `CA-01`–`CA-31`, followed by a fresh-session
+Closing audit of the `1.0.0` candidate, findings `CA-01`–`CA-31`, followed by a fresh-session
 re-run that added `CA-32` and `CA-33` and combined the result with the independent release audit
 ([../02-release-17e8aa9/](../02-release-17e8aa9/README.md)). Imported at D3 intake on 2026-11-05.
 

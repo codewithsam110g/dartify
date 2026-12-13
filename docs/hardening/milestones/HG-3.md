@@ -1,7 +1,7 @@
 # HG-3 brief: module and export identity
 
 **Status:** Done (2026-11-09, merged into `refactor/orchestration`, `c06dd62`)
-**Implementer:** a fresh `implementer` (Sonnet 5.5, xhigh) for Phase A; Phase B by the same agent or a fresh one, the
+**Implementer:** a fresh `implementer` (agent default) for Phase A; Phase B by the same agent or a fresh one, the
 planner's call at the Phase A review.
 **Branch:** `hg-3`, in a worktree the planner creates from `refactor/orchestration`.
 **Decisions:** D-09, D-10, D-11, D-12, D-14, D-16, D-20, D-27, D-31, HD-05, HD-06, **HD-17**, **HD-18**, **HD-19**,

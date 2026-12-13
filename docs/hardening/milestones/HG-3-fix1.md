@@ -1,7 +1,7 @@
 # HG-3 fix1 brief: lib-type augmentation gaps
 
 **Status:** Done (2026-11-09, merged into `refactor/orchestration` with HG-3, `c06dd62`)
-**Implementer:** a fresh `implementer` (Sonnet 5.5, xhigh)
+**Implementer:** a fresh `implementer` (agent default)
 **Branch:** `hg-3` (Phase A and Phase B are committed there), in the existing worktree `.claude/worktrees/hg-3`.
 **Decisions:** HD-06, HD-22, **HD-23** (agreed for this round), D-10, D-14, D-16, D-22.
 **Read first:** `docs/process.md`, this brief, [HG-3.md](HG-3.md) (its History summarises Phases A and B),

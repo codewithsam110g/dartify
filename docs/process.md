@@ -73,8 +73,7 @@ plan (user + planner) → brief in docs/milestones/ → implementer builds
 
 The general guardrails (build only the brief, propose the rest, stop on conflict, never edit decision records or the
 changelog, no git operations, no private data, never touch `/audit/` unless the brief says so, verify before claiming,
-background-task limits) and the **report format** are written once, in the implementer's agent file:
-`$CLAUDE_CONFIG_DIR/agents/implementer.md` (the D3 package's `agents/implementer.md`). They are binding here. The
+background-task limits) and the **report format** are written once, in the D3 package's `agents/implementer.md`. They are binding here. The
 planner holds an implementer to them and reads its report in that format.
 
 This section holds only what is specific to dartify. These take precedence over the agent file where they differ.
@@ -178,6 +177,6 @@ the amount of code it writes.
   (semantic contract + backend behaviour) · `test:s5:fixture` (multi-file golden) · `test:dart` (analyzer + dart2js; its text-legality tests run in a second Dart package with its own `HOME`, see `def_files/synthetic/text/README.md`) ·
   `test:stress` (fails on throws, returned errors and `// ERROR emitting` markers) · `test:e2e` (dart2js programs
   against the real npm packages) · `test:incremental` (watch output equals a cold build after every scripted edit).
-- **Other hosts:** `linuxbox` (Linux) and `winbox` (Windows), headless over SSH, run by the planner only. On Windows,
+- **Cross-platform notes:** Linux and Windows builds run headless (CI and remote build hosts). On Windows,
   `test:stress`'s inline `DARTIFY_STRESS=1` is POSIX syntax: set the variable separately and run
   `pnpm test:run test/stress.test.ts`.

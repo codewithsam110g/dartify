@@ -36,7 +36,7 @@ Every finding pins full commit `17e8aa932bd42aa9c667f40c2ac8567764799380`, exact
 
 The initial tree/HEAD were captured before the no-Git instruction. After that instruction no Git command or metadata read/write occurred. Final content checks match **all 1,848 captured files** in both the repository and isolated snapshot. This proves source-content identity with the captured HEAD, **not a fresh ref-pointer check** or remote availability of constructed GitHub permalinks. No newer commit's evidence is folded in. evidence/final-integrity.json records the check without source contents.
 
-Single auditor, no subagents. Audit skill: ~/.claude-shared/d3/codex-skills/audit/SKILL.md. Session included memory instructions but no project memory was consulted; this is not claimed to be a confirmed memory-disabled audit-profile run. Runtime probes are local macOS arm64; static, local runtime and live evidence are kept separate. No live/production action or remote write was performed.
+Single auditor, no subagents. Audit skill: `<D3 audit skill>`. Session included memory instructions but no project memory was consulted; this is not claimed to be a confirmed memory-disabled audit-profile run. Runtime probes are local macOS arm64; static, local runtime and live evidence are kept separate. No live/production action or remote write was performed.
 
 ## Achieved coverage against the complete denominator
 

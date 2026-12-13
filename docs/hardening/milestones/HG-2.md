@@ -1,7 +1,7 @@
 # HG-2 brief: input boundary and CLI reporting
 
 **Status:** Done (2026-11-06, merged into `refactor/orchestration`, `4f33477`)
-**Implementer:** a fresh `implementer` (Sonnet 5.5, xhigh)
+**Implementer:** a fresh `implementer` (agent default)
 **Branch:** `hg-2`, in a worktree the planner creates from `refactor/orchestration`.
 **Decisions:** D-08, D-09, D-10, D-31, HD-04, **HD-13** (supersedes HD-03), **HD-14** (refines HD-07); settled during the round: **HD-15**, **HD-16**.
 **Read first:** `docs/process.md`, this brief, `docs/hardening/decisions.md` (HD-04, HD-13, HD-14),

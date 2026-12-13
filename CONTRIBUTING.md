@@ -18,11 +18,10 @@ gate) for repository conventions, then use these project records:
 - `docs/milestones/S4-semantic-layer.md` — the semantic contract.
 - `def_files/js_facade_gen_test_cases.md` — reference-tool behavior.
 
-S0–S6 are complete and the hardening gate before `1.0.0` is next
-(`docs/roadmap.md`); the `package:js` backend lives in
-`src/engine/emitter/packagejs/` behind the `Backend` seam. Do not reintroduce
-output concerns into parsing or linking: a backend consumes the owned
-`LinkedProgram` and nothing else.
+S0–S6 and the hardening gate (HG-1–HG-8) are complete (`docs/roadmap.md`); the
+`package:js` backend lives in `src/engine/emitter/packagejs/` behind the
+`Backend` seam. Do not reintroduce output concerns into parsing or linking: a
+backend consumes the owned `LinkedProgram` and nothing else.
 
 ## Development
 

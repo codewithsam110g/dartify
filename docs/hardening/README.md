@@ -42,7 +42,7 @@ done, a fresh, clean audit checks the fixes against [findings.md](findings.md).
 
 ## IDs
 
-- **CA-NN** (closing audit, Claude session) and **DAR-NNN** (release audit, Codex session): the outside audits' findings,
+- **CA-NN** (closing audit) and **DAR-NNN** (release audit): the outside audits' findings,
   keeping their own IDs. `CA-32` and `CA-33` were added by the fresh-session verification of both audits.
 - **Pre-D3 IDs** (`R- P- T- I- L- E- D- X- W-`): the stage register in [stage-register/](stage-register/README.md);
   its still-open findings are carried into [findings.md](findings.md) with their IDs unchanged (D-17).
@@ -65,7 +65,7 @@ documented as known limitations).
   decision (Won't fix / known issue, with the reason) — none by omission (D-30).
 - Each fix carries a regression test (a reproducer from the audit becomes a test) and every site of the finding's
   *class* was checked, not only its wording (process.md guardrail P6).
-- The gate in [../process.md](../process.md) is green on macOS and `linuxbox`, and `pnpm test:stress` is clean.
+- The gate in [../process.md](../process.md) is green on macOS and Linux (CI), and `pnpm test:stress` is clean.
 - The documented numbers (README, ROADMAP, CLAUDE.md, process.md) are re-measured (`CA-21`).
 - A fresh closing audit has checked every row.
 
@@ -75,7 +75,7 @@ documented as known limitations).
 |---|---|---|---|---|
 | HG-1 | Toolchain and CI first, so every later fix is tested on the final toolchain | CA-19, CA-20, CA-17, CA-18, VFY-001, VFY-002 | HD-08, HD-12 | Done 2026-11-05 — [brief](milestones/HG-1.md) (fix1: D-32) |
 | HG-2 | Input boundary and CLI reporting (high: DAR-001) | DAR-001, DAR-002, CA-14, CA-09, CA-08, CA-13, CA-30, DAR-023 | HD-04, HD-13, HD-14, HD-15, HD-16 | Done 2026-11-06 — [brief](milestones/HG-2.md) |
-| HG-3 | Module and export identity (high: DAR-003) | DAR-003, CA-03, CA-06, CA-07 | HD-05, HD-06, HD-17–HD-23 | Done 2026-11-09 — [brief](milestones/HG-3.md) (fix1: HD-23) — [brief](milestones/HG-3.md) |
+| HG-3 | Module and export identity (high: DAR-003) | DAR-003, CA-03, CA-06, CA-07 | HD-05, HD-06, HD-17–HD-23 | Done 2026-11-09 — [brief](milestones/HG-3.md) (fix1: HD-23) |
 | HG-4 | Type and class fidelity (high: CA-01) | CA-01, DAR-009, DAR-010, DAR-011, DAR-021, DAR-015, CA-16, CA-26, CA-31 | HD-02, HD-11, HD-24, HD-25 | Done 2026-11-23 — [brief](milestones/HG-4.md) (fix1: HD-25, PLN-003, PLN-004; PLN-001, PLN-002 fixed in Phase B) |
 | HG-5 | Text and URI legality | CA-32, CA-11, CA-12, DAR-013, T-11 | HD-26, HD-27 | Done 2026-11-23 — [brief](milestones/HG-5.md) (fix1: HD-26, PLN-006, PLN-007; fix2: HD-27, PLN-009) |
 | HG-6 | Name allocation | CA-04, CA-05, DAR-005, DAR-006, DAR-007, DAR-008, CA-25, PLN-005, PLN-008, PLN-010 | HD-28 | Done 2026-12-12 — [brief](milestones/HG-6.md) (also PLN-011, PLN-012) |

@@ -2,7 +2,7 @@
 
 All notable changes to this project will be documented in this file.
 
-## [1.1.0] — unreleased
+## [1.1.0] — 2026-12-13
 
 Adds the `dart:js_interop` output format (`--target js_interop`); the default
 `package:js` output is unchanged (D-06, D-34, D-35, D-36).

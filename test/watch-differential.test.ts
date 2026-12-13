@@ -5,6 +5,7 @@ import { afterAll, describe, expect, test } from "vitest";
 import { Transpiler } from "../src/transpiler";
 import { WatchBuild, WatchSession } from "../src/watch";
 import { LinkReport } from "../src/engine/phase/linkerPhase";
+import { OutputTarget } from "../src/engine/emitter/targets";
 
 /**
  * Differential test for watch mode: after every simulated edit the
@@ -254,8 +255,15 @@ describe("watch mode equals a cold compilation after every edit", () => {
   const roots: string[] = [];
   afterAll(() => roots.forEach((root) => rmSync(root, { recursive: true, force: true })));
 
-  async function expectEquivalent(build: WatchBuild, files: string[], outDir: string, label: string, jsRoot?: string) {
-    const options = { files, outDir, ...(jsRoot ? { jsRoot } : {}) };
+  async function expectEquivalent(
+    build: WatchBuild,
+    files: string[],
+    outDir: string,
+    label: string,
+    jsRoot?: string,
+    target?: OutputTarget,
+  ) {
+    const options = { files, outDir, ...(jsRoot ? { jsRoot } : {}), ...(target ? { target } : {}) };
     const fresh = await new Transpiler(options).render();
     const freshProgram = (await new Transpiler(options).analyzeProgram()).program;
     const dart = (map: Map<string, { content: string }>) =>
@@ -275,15 +283,19 @@ describe("watch mode equals a cold compilation after every edit", () => {
     expect(build.analysis.generation, `${label}: generation diagnostics`).toEqual(fresh.analysis.generation);
   }
 
-  test("the scripted edit sequence", async () => {
+  /**
+   * The scripted edit sequence for an output target. The `check`s spell package:js output, so they run
+   * for it alone; the js_interop backend is held to equality with its own cold build (D-06).
+   */
+  async function runScriptedEdits(target?: OutputTarget) {
     const root = mkdtempSync(join(tmpdir(), "dartify-differential-"));
     roots.push(root);
     cpSync(FIXTURE, root, { recursive: true });
     const files = INPUTS.map((name) => join(root, name));
     const outDir = join(root, "out");
-    const session = new WatchSession({ files, outDir });
+    const session = new WatchSession({ files, outDir, ...(target ? { target } : {}) });
 
-    await expectEquivalent(await session.build(), files, outDir, "initial build");
+    await expectEquivalent(await session.build(), files, outDir, "initial build", undefined, target);
     for (const edit of EDITS) {
       for (const [name, content] of Object.entries(edit.creates ?? {})) {
         writeFileSync(join(root, name), content);
@@ -292,27 +304,31 @@ describe("watch mode equals a cold compilation after every edit", () => {
       expect(existsSync(path), edit.name).toBe(true);
       writeFileSync(path, edit.apply(readFileSync(path, "utf8")));
       const build = await session.build([path, ...Object.keys(edit.creates ?? {}).map((name) => join(root, name))]);
-      await expectEquivalent(build, files, outDir, edit.name);
-      edit.check?.([...build.files.values()].map((file) => file.content).join("\n"));
+      await expectEquivalent(build, files, outDir, edit.name, undefined, target);
+      if (target !== "js_interop") edit.check?.([...build.files.values()].map((file) => file.content).join("\n"));
     }
-  }, timeout(120_000));
+  }
 
-  async function runExportEdits(jsRoot: string | undefined) {
+  test("the scripted edit sequence", () => runScriptedEdits(), timeout(120_000));
+
+  test("the scripted edit sequence, dart:js_interop output", () => runScriptedEdits("js_interop"), timeout(120_000));
+
+  async function runExportEdits(jsRoot: string | undefined, target?: OutputTarget) {
     const root = mkdtempSync(join(tmpdir(), "dartify-differential-exports-"));
     roots.push(root);
     cpSync(FIXTURE, root, { recursive: true });
     const files = INPUTS.map((name) => join(root, name));
     const outDir = join(root, "out");
-    const session = new WatchSession({ files, outDir, ...(jsRoot ? { jsRoot } : {}) });
-    await expectEquivalent(await session.build(), files, outDir, "initial build", jsRoot);
+    const session = new WatchSession({ files, outDir, ...(jsRoot ? { jsRoot } : {}), ...(target ? { target } : {}) });
+    await expectEquivalent(await session.build(), files, outDir, "initial build", jsRoot, target);
     for (const edit of EXPORT_EDITS) {
       for (const [name, content] of Object.entries(edit.creates ?? {})) writeFileSync(join(root, name), content);
       const path = join(root, edit.file);
       writeFileSync(path, edit.apply(readFileSync(path, "utf8")));
       const changed = [path, ...Object.keys(edit.creates ?? {}).map((name) => join(root, name))];
       const build = await session.build(changed);
-      await expectEquivalent(build, files, outDir, edit.name, jsRoot);
-      edit.check?.([...build.files.values()].map((file) => file.content).join("\n"), jsRoot);
+      await expectEquivalent(build, files, outDir, edit.name, jsRoot, target);
+      if (target !== "js_interop") edit.check?.([...build.files.values()].map((file) => file.content).join("\n"), jsRoot);
     }
   }
 
@@ -377,6 +393,14 @@ describe("watch mode equals a cold compilation after every edit", () => {
 
   test("export-list edits, without a root", async () => {
     await runExportEdits(undefined);
+  }, timeout(120_000));
+
+  test("export-list edits, dart:js_interop output, with a root", async () => {
+    await runExportEdits("Root", "js_interop");
+  }, timeout(120_000));
+
+  test("export-list edits, dart:js_interop output, without a root", async () => {
+    await runExportEdits(undefined, "js_interop");
   }, timeout(120_000));
 
   /**
@@ -885,6 +909,28 @@ describe("watch mode equals a cold compilation after every edit", () => {
       { name: "inheritance across files: GeoJsonObject member", file: "geojson.d.ts", apply: replace("export interface GeoJsonObject {", "export interface GeoJsonObject {\n    extra?: string;") },
     ]);
   }, timeout(180_000));
+
+  test("dart:js_interop 2-hop alias and barrel re-export edits (D-16, D-34)", async () => {
+    const root = mkdtempSync(join(tmpdir(), "dartify-differential-jsi-alias-"));
+    roots.push(root);
+    const write = (name: string, content: string) => writeFileSync(join(root, name), content);
+    write("a.d.ts", "export interface Foo { x: number; }\nexport type Id = string;\n");
+    write("mid.d.ts", 'import { Id } from "./a";\nexport type Alias = Id;\n');
+    write("barrel.d.ts", 'export { Id } from "./a";\n');
+    write(
+      "use.d.ts",
+      'import { Alias } from "./mid";\nimport { Id } from "./barrel";\nexport declare function list(x?: Alias): Array<Alias>;\nexport declare function fromBarrel(y?: Id): Array<Id>;\n',
+    );
+    const files = ["a.d.ts", "mid.d.ts", "barrel.d.ts", "use.d.ts"].map((name) => join(root, name));
+    const outDir = join(root, "out");
+    const session = new WatchSession({ files, outDir, target: "js_interop" });
+
+    await expectEquivalent(await session.build(), files, outDir, "initial build", undefined, "js_interop");
+    write("a.d.ts", "export interface Foo { x: number; }\nexport type Id = Foo;\n");
+    await expectEquivalent(await session.build([join(root, "a.d.ts")]), files, outDir, "primitive alias -> object", undefined, "js_interop");
+    write("a.d.ts", "export interface Foo { x: number; }\nexport type Id = string | null;\n");
+    await expectEquivalent(await session.build([join(root, "a.d.ts")]), files, outDir, "object alias -> nullable primitive", undefined, "js_interop");
+  }, timeout(60_000));
 
   // ~15 s of cold three.js compilations: `pnpm test:incremental` and CI.
   test.skipIf(process.env.DARTIFY_INCREMENTAL !== "1")("three.js edit sequence", async () => {

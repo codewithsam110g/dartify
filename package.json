@@ -1,6 +1,6 @@
 {
   "name": "dart_bindgen",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "A modern, type-safe code generator to create Dart JS-interop bindings from TypeScript .d.ts files.",
   "main": "dist/cli.js",
   "bin": {
@@ -19,6 +19,8 @@
     "ir": "tsx tools/ir.ts",
     "bench": "tsx tools/bench.ts",
     "browser-types": "tsx tools/browserTypes.ts",
+    "web-types": "tsx tools/webTypes.ts",
+    "real-packages": "tsx tools/realPackages.ts",
     "build": "tsup src/cli.ts --format esm --target node22 --out-dir dist --clean",
     "test": "vitest run",
     "test:run": "vitest run",
@@ -30,7 +32,8 @@
     "test:s3": "DARTIFY_S3_CORPUS=1 vitest run test/decl/corpus.test.ts",
     "test:s4": "vitest run test/linker/symbol-table.test.ts test/linker/semantic.test.ts test/linker/reporting.test.ts test/decl/decl-emitter.test.ts",
     "test:s5:fixture": "vitest run test/decl/s5-emitter-fixture.test.ts",
-    "test:dart": "DARTIFY_DART=1 vitest run test/dart/dart-gate.test.ts",
+    "test:dart": "DARTIFY_DART=1 vitest run test/dart/dart-gate.test.ts test/dart/jsinterop-gate.test.ts",
+    "test:dart:jsinterop": "DARTIFY_DART=1 vitest run test/dart/jsinterop-gate.test.ts",
     "test:e2e": "DARTIFY_E2E=1 vitest run test/e2e/e2e.test.ts",
     "test:incremental": "DARTIFY_INCREMENTAL=1 vitest run test/watch.test.ts test/watch-differential.test.ts",
     "fixture:s5": "tsx src/cli.ts -d \"def_files/synthetic/s5_emitter/*.d.ts\" -o output/s5_emitter -lv",

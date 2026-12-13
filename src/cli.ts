@@ -87,6 +87,13 @@ const argv = yargs(hideBin(process.argv))
     describe: "Global that module libraries are reached through (e.g. THREE)",
     group: MAIN_OPTIONS,
   })
+  .option("target", {
+    type: "string",
+    choices: ["package:js", "js_interop"],
+    describe: "Output format: package:js (the default, js_facade_gen-compatible) or js_interop (dart:js_interop with package:web)",
+    default: "package:js",
+    group: MAIN_OPTIONS,
+  })
   .option("tsconfig", {
     alias: "p",
     type: "string",
@@ -240,6 +247,7 @@ async function processFiles(files: string[], options: CliOptions): Promise<numbe
       ? path.resolve(process.cwd(), options.tsconfig)
       : undefined,
     ...(options.jsRoot ? { jsRoot: options.jsRoot } : {}),
+    target: options.target,
     ...(options.basePath ? { inputRoot: options.basePath } : {}),
   });
 
@@ -292,6 +300,7 @@ async function watchFiles(files: string[], options: CliOptions): Promise<void> {
     outDir: options.output,
     tsConfigFilePath: options.tsconfig ? path.resolve(process.cwd(), options.tsconfig) : undefined,
     ...(options.jsRoot ? { jsRoot: options.jsRoot } : {}),
+    target: options.target,
     ...(options.basePath ? { inputRoot: options.basePath } : {}),
   });
   const report = (label: string, build: Awaited<ReturnType<typeof session.build>>) => {

@@ -42,7 +42,14 @@ export class ProgramIndex {
   constructor(
     public readonly symbols: ReadonlyMap<string, readonly Symbol[]>,
     public readonly outputPathOfFile: ReadonlyMap<string, string>,
+    private readonly topLevelNames?: ReadonlyMap<SymbolFacet, string>,
+    private readonly hasHostMapping: (identity: IRHostTypeIdentity) => boolean = defaultHostMapping,
   ) {}
+
+  /** The Dart name a top-level declaration facet is emitted under. */
+  dartNameOf(facet: SymbolFacet): string {
+    return this.topLevelNames?.get(facet) ?? facet.ir.dartName ?? facet.ir.name;
+  }
 
   /** The emitted Dart type a resolved FQN names, if it emits one. */
   typeTarget(fqn: string): TypeTarget | undefined {
@@ -59,7 +66,7 @@ export class ProgramIndex {
       for (const [fqn, group] of this.symbols) {
         for (const symbol of group) {
           for (const facet of symbol.facets) {
-            if (isShapeCandidate(facet)) this.shapeList.push({ fqn, facet });
+            if (isShapeCandidate(facet, this.hasHostMapping)) this.shapeList.push({ fqn, facet });
           }
         }
       }
@@ -78,7 +85,7 @@ export class ProgramIndex {
         (candidate) =>
           candidate.emit &&
           (candidate.namespace === "type" || candidate.namespace === "both") &&
-          !sdkAugmentation(candidate),
+          !sdkAugmentation(candidate, this.hasHostMapping),
       );
       if (facet) return facet;
     }
@@ -92,7 +99,7 @@ export class ProgramIndex {
   augmentedHost(fqn: string): IRHostTypeIdentity | undefined {
     for (const symbol of this.symbols.get(fqn) ?? []) {
       for (const facet of symbol.facets) {
-        const identity = sdkAugmentation(facet);
+        const identity = sdkAugmentation(facet, this.hasHostMapping);
         if (identity) return identity;
       }
     }
@@ -184,7 +191,7 @@ export class ProgramIndex {
       kind: "type",
       fqn,
       file,
-      dartName: owner ? owner.ir.dartName ?? owner.ir.name : declaration.dartName ?? declaration.name,
+      dartName: owner ? this.dartNameOf(owner) : this.dartNameOf(facet),
       typeParams: declaration.typeParams ?? [],
       facet,
     };
@@ -197,9 +204,12 @@ export class ProgramIndex {
  * that structurally provide them are emitted as implementing it (structural
  * conformance, `E-43`).
  */
-export function isShapeCandidate(facet: SymbolFacet): boolean {
+export function isShapeCandidate(
+  facet: SymbolFacet,
+  hasHostMapping: (identity: IRHostTypeIdentity) => boolean = defaultHostMapping,
+): boolean {
   if (!facet.emit || facet.synthetic || facet.namespace !== "type") return false;
-  if (sdkAugmentation(facet)) return false;
+  if (sdkAugmentation(facet, hasHostMapping)) return false;
   if (facet.ir.kind !== IRDeclKind.Interface) return false;
   const shape = facet.ir as IRInterface;
   if (shape.typeParams.length > 0) return false;
@@ -219,11 +229,18 @@ export function isShapeCandidate(facet: SymbolFacet): boolean {
  * and its value companion. A lib type with no Dart type is not covered; its
  * project declaration is an ordinary global.
  */
-export function sdkAugmentation(facet: SymbolFacet): IRHostTypeIdentity | undefined {
+function defaultHostMapping(identity: IRHostTypeIdentity): boolean {
+  return sdkMapping(identity) !== undefined;
+}
+
+export function sdkAugmentation(
+  facet: SymbolFacet,
+  hasHostMapping: (identity: IRHostTypeIdentity) => boolean = defaultHostMapping,
+): IRHostTypeIdentity | undefined {
   if (!facet.emit) return undefined;
   if (facet.ir.kind !== IRDeclKind.Interface && facet.ir.kind !== IRDeclKind.Class) return undefined;
   const identity = (facet.ir as IRInterface | IRClass).hostAugmentation;
-  return identity && sdkMapping(identity) ? identity : undefined;
+  return identity && hasHostMapping(identity) ? identity : undefined;
 }
 
 export function enumValueType(declaration: IREnum): "num" | "String" | "Object" {

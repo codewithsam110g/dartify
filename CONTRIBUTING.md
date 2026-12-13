@@ -1,6 +1,7 @@
 # Contributing to dart_bindgen
 
-`dart_bindgen` is a TypeScript `.d.ts` to Dart `package:js` binding compiler.
+`dart_bindgen` is a TypeScript `.d.ts` to Dart JS-interop binding compiler
+(`package:js` by default, or `dart:js_interop` with `--target js_interop`).
 The live architecture is a three-phase pipeline: symbol generation, semantic
 linking, and emission. The obsolete five-pass implementation was deleted in S4.
 
@@ -18,10 +19,12 @@ gate) for repository conventions, then use these project records:
 - `docs/milestones/S4-semantic-layer.md` — the semantic contract.
 - `def_files/js_facade_gen_test_cases.md` — reference-tool behavior.
 
-S0–S6 and the hardening gate (HG-1–HG-8) are complete (`docs/roadmap.md`); the
-`package:js` backend lives in `src/engine/emitter/packagejs/` behind the
-`Backend` seam. Do not reintroduce output concerns into parsing or linking: a
-backend consumes the owned `LinkedProgram` and nothing else.
+S0–S6, the hardening gate (HG-1–HG-8 + audit `03-release-62f9beb`), and the
+`dart:js_interop` backend are complete (`docs/roadmap.md`); the `package:js`
+backend lives in `src/engine/emitter/packagejs/` and the `js_interop` backend
+lives in `src/engine/emitter/jsinterop/` behind the `Backend` seam. Do not
+reintroduce output concerns into parsing or linking: a backend consumes the
+owned `LinkedProgram` and nothing else.
 
 ## Development
 
@@ -59,5 +62,6 @@ changes status.
 - Use scoped Conventional Commits such as `fix(P-13): ...` or
   `feat(linker): ...`, with validation recorded in the body.
 
-The next release is v1.0.0. Intermediate 0.x releases and a primary
-`dart:js_interop` backend are out of scope.
+Release order (D-05, D-07, D-34–D-36): `1.0.0` ships the rebuilt `package:js`
+generator first, followed immediately by `1.1.0` adding `--target js_interop`
+while keeping default `package:js` output at `1.0.0` parity.

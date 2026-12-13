@@ -126,7 +126,7 @@ export function createPackageJsBackend(options: PackageJsOptions = {}): Backend 
   };
 }
 
-interface LibraryDraft extends RenderedLibrary {
+export interface LibraryDraft extends RenderedLibrary {
   publicNames: Set<string>;
   reExports: ReExport[];
   /** Lines after the `export` directives (`export * as ns` pointers, HD-19). */
@@ -137,7 +137,7 @@ interface LibraryDraft extends RenderedLibrary {
   routeKey: string;
 }
 
-function formatExport(directive: ReExport, hide: readonly string[]): string | undefined {
+export function formatExport(directive: ReExport, hide: readonly string[]): string | undefined {
   if (directive.show) {
     const shown = directive.show.filter((name) => !hide.includes(name));
     return shown.length > 0 ? `export ${dartString(directive.uri, "'")} show ${shown.join(", ")};` : undefined;
@@ -152,7 +152,7 @@ function formatExport(directive: ReExport, hide: readonly string[]): string | un
  * declarations — a Dart error (`AMBIGUOUS_EXPORT`). This matches TypeScript,
  * where a name supplied by two `export *` sources is simply not exported.
  */
-function resolveExports(
+export function resolveExports(
   drafts: ReadonlyMap<string, LibraryDraft>,
 ): Map<string, Map<string, string[]>> {
   const hidden = new Map<string, Map<string, string[]>>();
@@ -443,13 +443,15 @@ function emitFacet(
 const IMPORT_TOKEN_RE = new RegExp(`${IMPORT_OPEN}\\d+${IMPORT_SEP}([^${IMPORT_CLOSE}]+)${IMPORT_CLOSE}`, "g");
 const SUPPORT_TOKEN_RE = new RegExp(`${SUPPORT_OPEN}\\d+${SUPPORT_CLOSE}`, "g");
 
-function declareTopLevel(plan: Pick<LibraryPlan, "declare">, emitted: string): void {
+export function declareTopLevel(plan: Pick<LibraryPlan, "declare">, emitted: string): void {
   const line = emitted
     .replace(/\/\*.*?\*\//g, " ")
     .replace(IMPORT_TOKEN_RE, "$1")
     .replace(SUPPORT_TOKEN_RE, "T");
   const patterns = [
     /^(?:abstract\s+)?(?:final\s+)?class ([A-Za-z_$][\w$]*)/,
+    // The dart:js_interop backend's declarations (the package:js backend writes none).
+    /^extension type ([A-Za-z_$][\w$]*)/,
     /^typedef ([A-Za-z_$][\w$]*)/,
     /^extension ([A-Za-z_$][\w$]*)/,
     /^external .*\bget ([A-Za-z_$][\w$]*);$/,

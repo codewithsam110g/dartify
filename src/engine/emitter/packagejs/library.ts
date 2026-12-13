@@ -1,5 +1,5 @@
 import { dirname, relative, basename, sep } from "path";
-import { DART_RESERVED_WORDS } from "@engine/semantic/keywords";
+import { DART_BUILT_IN_IDENTIFIERS, DART_RESERVED_WORDS } from "@engine/semantic/keywords";
 import {
   IMPORT_CLOSE,
   IMPORT_OPEN,
@@ -27,7 +27,7 @@ import { dartString, pascalWords, stableHash } from "./text";
  */
 
 /** Unqualified names the generated code relies on from dart:core/package:js. */
-const CORE_NAMES = new Set([
+export const CORE_NAMES: ReadonlySet<string> = new Set([
   "bool",
   "num",
   "int",
@@ -88,7 +88,28 @@ export class LibraryPlan {
   private readonly supports: SupportDeclaration[] = [];
   private readonly supportIndex = new Map<string, number>();
 
-  constructor(private readonly outputPath: string) {}
+  /**
+   * `coreNames` are the unqualified names the generated code relies on: a
+   * library name or import that would shadow one is never taken. The
+   * `package:js` backend's set is the default; another backend passes its own.
+   *
+   * `wholeImports` are libraries imported without a `show` list (the
+   * `dart:js_interop` backend's, whose extensions must be in scope). Their
+   * names are written bare unless the library declares the same name or
+   * another import supplies it, which adds a prefixed import beside the whole one.
+   */
+  /**
+   * `strictPrefixes`: an import prefix also avoids built-in identifiers (which
+   * Dart forbids as prefix names) and every identifier the library's code
+   * uses (a member or parameter of that name would shadow it). Off for the
+   * package:js backend, whose output stays byte-identical to v1's.
+   */
+  constructor(
+    private readonly outputPath: string,
+    private readonly coreNames: ReadonlySet<string> = CORE_NAMES,
+    private readonly wholeImports: ReadonlySet<string> = new Set(),
+    private readonly strictPrefixes = false,
+  ) {}
 
   /** Records a top-level name this library declares. */
   declare(name: string): void {
@@ -187,7 +208,8 @@ export class LibraryPlan {
     const prefixed = new Set<number>();
     const prefixedNames = new Set<string>();
     for (const [name, uris] of urisByName) {
-      const clash = uris.size > 1 || local.has(name) || CORE_NAMES.has(name);
+      const whole = [...uris].every((index) => this.wholeImports.has(this.uris[index]));
+      const clash = uris.size > 1 || local.has(name) || (!whole && this.coreNames.has(name));
       for (const index of uris) {
         if (clash) {
           prefixed.add(index);
@@ -207,8 +229,12 @@ export class LibraryPlan {
     const takenPrefixes = new Set<string>([
       ...local,
       ...unprefixedImported,
-      ...CORE_NAMES,
+      ...this.coreNames,
     ]);
+    if (this.strictPrefixes) {
+      for (const word of codeWords(text)) takenPrefixes.add(word);
+      for (const word of DART_BUILT_IN_IDENTIFIERS) takenPrefixes.add(word);
+    }
     for (const index of [...prefixed].sort((a, b) =>
       this.uris[a].localeCompare(this.uris[b]),
     )) {
@@ -236,7 +262,11 @@ export class LibraryPlan {
     for (const { uri, index } of ordered) {
       const names = shown.get(index);
       if (names) {
-        imports.push(`import ${dartString(uri, "'")} show ${[...names].sort().join(", ")};`);
+        if (this.wholeImports.has(uri)) {
+          imports.push(`import ${dartString(uri, "'")};`);
+        } else {
+          imports.push(`import ${dartString(uri, "'")} show ${[...names].sort().join(", ")};`);
+        }
       }
       const prefix = prefixes.get(index);
       if (prefix) {
@@ -257,7 +287,7 @@ export class LibraryPlan {
   private allocateSupportNames(requestedImportNames: Set<string>): string[] {
     const taken = (name: string) =>
       this.declared.has(name) ||
-      CORE_NAMES.has(name) ||
+      this.coreNames.has(name) ||
       requestedImportNames.has(name) ||
       DART_RESERVED_WORDS.has(name);
     const names: string[] = new Array(this.supports.length);
@@ -309,6 +339,11 @@ function tokenPattern(): RegExp {
 }
 
 /** Matches a whole emitted type that is exactly one support token. */
+/** A type's text with every import token replaced by the bare name it stands for. */
+export function withoutImportTokens(text: string): string {
+  return text.replace(tokenPattern(), (_, _index: string, name: string) => name);
+}
+
 export function isSupportToken(text: string): boolean {
   return new RegExp(`^${SUPPORT_OPEN}\\d+${SUPPORT_CLOSE}$`).test(text);
 }
@@ -317,6 +352,17 @@ function importRank(uri: string): number {
   if (uri.startsWith("dart:")) return 0;
   if (uri.startsWith("package:")) return 1;
   return 2;
+}
+
+/** Identifiers on the lines of generated code that are not comments, import tokens left out. */
+function codeWords(text: string): Set<string> {
+  const words = new Set<string>();
+  for (const line of text.split("\n")) {
+    if (line.trimStart().startsWith("//")) continue;
+    const code = line.replace(tokenPattern(), " ").replace(/'(?:[^'\\]|\\.)*'|"(?:[^"\\]|\\.)*"/g, " ");
+    for (const match of code.matchAll(/[A-Za-z_$][\w$]*/g)) words.add(match[0]);
+  }
+  return words;
 }
 
 function prefixBase(uri: string): string {

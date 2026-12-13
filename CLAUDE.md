@@ -13,17 +13,17 @@ log. `docs/README.md` is the index (reference data, corpora). Refer to decisions
 one instead. `D-01`–`D-07` and `I-01`–`I-15` also exist as pre-D3 **finding** IDs in
 `docs/hardening/stage-register/`; outside it a bare `D-NN` / `I-NN` is a decision / issue (D-17).
 
-**Where things stand:** S0–S6 and the post-S6 watch/e2e work are done. Next is the **hardening gate** (HG): every
-verified finding of the v1 release audits (48: 3 high, 26 medium, 19 low) is fixed or explicitly decided before the
-`1.0.0` publish; v2 starts after the publish (D-30). Status: `docs/roadmap.md`; register:
+**Where things stand:** S0–S6, HG-1–HG-8, the `dart:js_interop` backend (`--target js_interop`, `D-34`–`D-36`), the
+perf/profile pass, and release audit `03-release-62f9beb` + fix round are complete on their branches
+(`refactor/orchestration` for `1.0.0`, `v2` for `1.1.0`). Status: `docs/roadmap.md`; register:
 `docs/hardening/findings.md`. Do not re-derive findings from scratch; a new defect gets a new ID in the register, not
 only a mention in chat.
 
 ## Non-negotiables
 
-- v1 targets `package:js`. Do not suggest migrating the primary backend to `dart:js_interop`; that is v2, a second
-  `Backend` behind a CLI flag (D-05, D-06).
-- The next published version is `1.0.0`; no intermediate point releases (D-07).
+- Default output targets `package:js` (D-05); `--target js_interop` selects the `dart:js_interop` + `package:web` backend
+  over the same `LinkedProgram` (D-06, D-34, D-35). `package:js` output stays byte-identical to `1.0.0`.
+- Release order (D-07, D-36): `1.0.0` ships `package:js` first; `--target js_interop` ships next as `1.1.0`.
 - Input is declaration files only — no function-body, statement or expression lowering (D-08).
 - Never degrade silently; degrade to a *named*, documented typedef, never bare `dynamic` (D-09, D-10).
 - The IR is the contract; never recover a JS spelling by splitting a Dart identifier (D-11).
@@ -52,9 +52,12 @@ pnpm test                           # one-shot suite (test:run is the same)
 pnpm test:watch                     # watch mode
 pnpm test:ui                        # browser UI at localhost:51204/__vitest__/ (accepts CLI filters: `pnpm test:ui type`)
 pnpm test:update                    # accept snapshot changes (vitest run -u) — inspect Dart diffs first
-pnpm test:stress                    # opt-in full 1,726-file corpus, ~4–5 min (POSIX env syntax; see process.md for Windows)
-pnpm test:dart                      # dart analyze baseline + dart2js runtime probe (needs Dart)
-pnpm test:e2e                       # generated bindings run against real h3-js/three/leaflet (needs Dart)
+pnpm test:stress                    # opt-in full 1,729-file corpus, ~2 min (POSIX env syntax; see process.md for Windows)
+pnpm test:dart                      # dart analyze + dart2js + dart2wasm probes, both targets (needs Dart)
+pnpm test:dart:jsinterop            # dart:js_interop Dart gate alone (needs Dart)
+pnpm test:e2e                       # generated bindings run against real h3-js/three/leaflet, both targets (needs Dart)
+pnpm web-types                      # validate package:web registry against pub cache
+pnpm real-packages                  # generate/analyze/compile 26 real npm packages in both targets
 pnpm test:incremental               # watch-mode differential suite incl. three.js (~40 s)
 pnpm bench                          # watch rebuild latency, every build verified vs a cold one
 pnpm browser-types                  # check every platform-type registry entry against the installed Dart SDK (HD-10)

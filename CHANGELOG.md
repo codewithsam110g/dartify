@@ -2,6 +2,52 @@
 
 All notable changes to this project will be documented in this file.
 
+## [1.1.0] — 2026-12-13
+
+Adds the `dart:js_interop` output format (`--target js_interop`); the default
+`package:js` output is unchanged (D-06, D-34, D-35, D-36).
+
+### Added
+
+- `--target js_interop` writes `dart:js_interop` bindings: extension types over
+  `JSObject`, object-literal factories for interfaces, `package:web` for DOM
+  types, `JSArray`, `JSPromise`, `JSFunction` and `JSAny?` at the boundary,
+  `JSSymbol` for symbol index keys, `JS$toString` (matching HD-28) for `Object`
+  members, `$`-prefixed public names for leading-underscore exports (with
+  `@JS("_…")`), `{@inheritDoc}` stripped from doc comments, and
+  `dart:js_interop_unsafe` for keys `@JS` cannot spell. Generated libraries
+  need `web: ^1.1.0`. Also available as `target` on `Transpiler`,
+  `WatchSession` and `Transpiler.transpileFromString`, and in watch mode.
+- `--target package:js` names the default explicitly.
+- `pnpm test:dart` runs a second Dart gate for the js_interop output:
+  analysis, `dart compile js` and `dart compile wasm` compilation of every
+  generated library, and the runtime probes of the package:js gate against the
+  js_interop libraries.
+- js_interop output compiles under dart2js for all 26 real npm packages in
+  `pnpm real-packages` ([docs/v2-real-packages.md](docs/v2-real-packages.md)):
+  type parameters are bounded by `JSAny?`, and heritage Dart forbids is left
+  out with the new `HERITAGE_CYCLE`, `HERITAGE_GENERIC_CONFLICT` and
+  `HERITAGE_OVERLAP` diagnostics.
+
+### Fixed and improved
+
+- Release-audit hardening (`REL-001`–`REL-015`): non-identifier keys and paths
+  in `js_interop` route through `dart:js_interop_unsafe` (`dartString`-escaped,
+  safe under both `dart2js` and `dart2wasm`), all-omitted-key property-bag
+  interfaces allocate `JSObject()`, `js_interop` augmentations match
+  `package:web` mappings and reject unsafe keys on primitive JS wrappers,
+  `Partial`/`Required`/`Readonly` heritage unwraps in diamond conflict checks,
+  `EXPORTS_OPEN`/`EXPORTS_CLOSE` markers stay escaped, and `package:js`
+  structural shape pre-filtering keys by JS name.
+- Performance: cached structural shape key summaries, fast-path comment
+  escaping, and cached link targets speed up three.js emission by 2.1×–2.4×
+  and incremental core edits by 2.1×.
+
+### Unchanged
+
+- Without `--target`, or with `--target package:js`, the output is
+  byte-identical to `1.0.0`.
+
 ## [1.0.0] — 2026-12-13
 
 The drop-in replacement for the archived `js_facade_gen`, targeting

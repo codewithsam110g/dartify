@@ -45,10 +45,25 @@ function valuePrefix(name: string): string {
  * lives, so barrel chains need no intermediate step. `export * as ns` becomes a
  * comment naming the `import … as ns` that gives the same spelling in Dart.
  */
+/**
+ * The declaration emitters a public name copies from. The `package:js`
+ * backend's are the default; another backend passes its own.
+ */
+export interface PublicNameEmitters {
+  emitFunction: typeof emitFunction;
+  emitVariable: typeof emitVariable;
+  emitTypeParams: typeof emitTypeParams;
+  /** Optional rewrite of a top-level public Dart name (e.g. leading `_` in `js_interop`). */
+  publicName?: (dartName: string) => string;
+}
+
+const PACKAGE_JS_EMITTERS: PublicNameEmitters = { emitFunction, emitVariable, emitTypeParams };
+
 export function planPublicNames(
   input: LibraryInput,
   index: ProgramIndex,
   context: EmitContext,
+  emitters: PublicNameEmitters = PACKAGE_JS_EMITTERS,
 ): PublicNamePlan {
   const directives = new Map<string, ReExport>();
   const aliasLines: string[] = [];
@@ -124,7 +139,7 @@ export function planPublicNames(
           if (element.name !== path[0] && element.name !== "default") namespaceRename = true;
           exportFrom(
             declaredIn,
-            facets.map((facet) => facet.ir.dartName ?? facet.ir.name),
+            facets.map((facet) => index.dartNameOf(facet)),
           );
           continue;
         }
@@ -134,9 +149,10 @@ export function planPublicNames(
           symbol.facets.some((facet) => facet.namespace === "value");
         const overloaded = facets.filter((facet) => facet.ir.kind === IRDeclKind.Function).length > 1;
         for (const facet of facets) {
-          const own = facet.ir.dartName ?? facet.ir.name;
+          const own = index.dartNameOf(facet);
           // The same spelling the semantic pass gives a declaration of that name.
-          const base = legalDartName(element.name, facet.namespace === "value" ? "value" : "type");
+          const legal = legalDartName(element.name, facet.namespace === "value" ? "value" : "type");
+          const base = emitters.publicName ? emitters.publicName(legal) : legal;
           let expected = dual && facet.namespace === "value" ? valuePrefix(base) : base;
           if (overloaded && facet.ir.kind === IRDeclKind.Function) {
             expected += own.match(/_\d+$/)?.[0] ?? "";
@@ -146,7 +162,7 @@ export function planPublicNames(
             exportFrom(declaredIn, [own]);
             continue;
           }
-          const lines = aliasFor(input, index, context, {
+          const lines = aliasFor(input, index, context, emitters, {
             fqn,
             symbol,
             facet,
@@ -221,6 +237,7 @@ function aliasFor(
   input: LibraryInput,
   index: ProgramIndex,
   context: EmitContext,
+  emitters: PublicNameEmitters,
   target: AliasTarget,
 ): string[] | undefined {
   const { facet, fqn, aliasName } = target;
@@ -238,7 +255,8 @@ function aliasFor(
       currentFQN: fqn,
       segmentsOverride: own ?? jsSegments(facet, { ...context, currentFQN: fqn }),
     };
-    const emitted = kind === IRDeclKind.Function ? emitFunction(renamed, scoped) : emitVariable(renamed, scoped);
+    const emitted =
+      kind === IRDeclKind.Function ? emitters.emitFunction(renamed, scoped) : emitters.emitVariable(renamed, scoped);
     return [...doc, ...emitted.lines.filter((line) => !line.startsWith("///"))];
   }
 
@@ -246,13 +264,13 @@ function aliasFor(
   const typeFacet = index.typeFacet(fqn);
   if (!typeFacet || typeFacet !== facet) return undefined;
   const typeParams = (facet.ir as { typeParams?: readonly IRTypeParam[] }).typeParams ?? [];
-  const own = facet.ir.dartName ?? facet.ir.name;
+  const own = index.dartNameOf(facet);
   const source =
     target.declaredIn === input.sourceFile
       ? own
       : context.plan.siblingName(input.outputPathOfFile.get(target.declaredIn)!, own);
   const inner = withTypeParams(context, typeParams);
-  const parameters = emitTypeParams(typeParams, inner);
+  const parameters = emitters.emitTypeParams(typeParams, inner);
   const args =
     typeParams.length > 0 ? `<${typeParams.map((parameter) => parameter.dartName ?? parameter.name).join(", ")}>` : "";
   return [...doc, `typedef ${aliasName}${parameters} = ${source}${args};`];

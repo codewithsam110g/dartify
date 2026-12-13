@@ -35,7 +35,7 @@ import { IRType } from "@ir/type";
 import { forEachIRType } from "@ir/visit";
 import { sourceFileOfFQN } from "@/symbol/fqn";
 import { SymbolTable } from "@/symbol/table";
-import { createPackageJsBackend } from "@emitter/packagejs/index";
+import { createBackend } from "@emitter/targets";
 import { isShapeCandidate } from "@emitter/packagejs/program";
 import { Backend } from "@emitter/backend";
 import {
@@ -155,7 +155,7 @@ export class WatchSession {
     this.outDir = options.outDir || "./dart_out";
     this.write = options.write ?? true;
     this.inputRoot = options.inputRoot ? resolve(options.inputRoot) : undefined;
-    this.backend = createPackageJsBackend(options.jsRoot ? { jsRoot: options.jsRoot } : {});
+    this.backend = createBackend({ jsRoot: options.jsRoot, target: options.target });
     this.run = new ResolutionRun(this.files, options.tsConfigFilePath);
   }
 
@@ -751,7 +751,7 @@ function shapesOf(state: FileState | undefined): string[] {
   if (!state) return [];
   const result: string[] = [];
   for (const [fqn, group] of state.groups) {
-    if (group.some((symbol) => symbol.facets.some(isShapeCandidate))) result.push(fqn);
+    if (group.some((symbol) => symbol.facets.some((facet) => isShapeCandidate(facet)))) result.push(fqn);
   }
   return result;
 }
@@ -911,8 +911,18 @@ function heritageDependents(
           ...(Array.isArray(ir.extends) ? ir.extends : ir.extends ? [ir.extends] : []),
           ...(ir.implements ?? []),
         ];
-        for (const parent of parents) {
-          const target = parent.reference?.resolvedFQN;
+        for (let parent of parents) {
+          // Unwrap Partial/Required/Readonly utility heritage so member edits on the wrapped base
+          // re-render subclasses (D-16, REL-007).
+          let current: IRType | undefined = parent as IRType;
+          while (
+            current?.host &&
+            ["Partial", "Required", "Readonly"].includes(current.host.qualifiedName) &&
+            current.genericArgs?.[0]
+          ) {
+            current = current.genericArgs[0];
+          }
+          const target = current?.reference?.resolvedFQN;
           if (!target) continue;
           const list = children.get(target) ?? [];
           list.push(fqn);

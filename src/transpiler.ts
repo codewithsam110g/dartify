@@ -18,7 +18,7 @@ import {
   LinkReport,
 } from "./engine/phase/linkerPhase";
 import { SymbolTable } from "./symbol/table";
-import { createPackageJsBackend } from "./engine/emitter/packagejs/index";
+import { createBackend, OutputTarget } from "./engine/emitter/targets";
 import { ModuleExportTable } from "./symbol/exports";
 import {
   renderAllFiles,
@@ -88,6 +88,8 @@ export interface TranspilerOptions {
   tsConfigFilePath?: string;
   /** See `PackageJsOptions.jsRoot`. */
   jsRoot?: string;
+  /** Output format: `package:js` (the default, v1's) or `js_interop` (D-06). */
+  target?: OutputTarget;
   /**
    * Directory output paths are made relative to. Default: the common
    * ancestor of the input files (`resolvedInputRoot`). The CLI's `--base-path`
@@ -100,6 +102,8 @@ export interface TranspileFromStringOptions {
   /** Virtual file name the source is treated as. Determines the Dart library name. */
   fileName?: string;
   debug?: boolean;
+  /** Output format, as for `TranspilerOptions.target`. */
+  target?: OutputTarget;
 }
 
 export interface TranspileFromStringResult {
@@ -149,6 +153,7 @@ export class Transpiler {
   private readonly debug: boolean;
   private readonly tsConfigFilePath: string | undefined;
   private readonly jsRoot: string | undefined;
+  private readonly target: OutputTarget | undefined;
   private readonly inputRoot: string | undefined;
 
   constructor(options: TranspilerOptions) {
@@ -163,6 +168,7 @@ export class Transpiler {
     this.debug = options.debug ?? false;
     this.tsConfigFilePath = options.tsConfigFilePath;
     this.jsRoot = options.jsRoot;
+    this.target = options.target;
     this.inputRoot = options.inputRoot ? resolve(options.inputRoot) : undefined;
   }
 
@@ -254,7 +260,7 @@ export class Transpiler {
         this.resolvedOutDir(),
         inputRoot,
         this.debug,
-        createPackageJsBackend(this.jsRoot ? { jsRoot: this.jsRoot } : {}),
+        createBackend({ jsRoot: this.jsRoot, target: this.target }),
       ),
     );
     return { analysis, files };
@@ -399,7 +405,7 @@ export class Transpiler {
         [filePath],
       );
 
-      const rendered = renderAllFiles(program, ".", dirname(filePath), debug);
+      const rendered = renderAllFiles(program, ".", dirname(filePath), debug, createBackend({ target: options.target }));
       // Exactly one input file, so at most one rendered output.
       content = rendered.values().next().value?.content ?? "";
     } catch (error) {

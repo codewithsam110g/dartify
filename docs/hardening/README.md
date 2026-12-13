@@ -42,8 +42,9 @@ done, a fresh, clean audit checks the fixes against [findings.md](findings.md).
 
 ## IDs
 
-- **CA-NN** (closing audit) and **DAR-NNN** (release audit): the outside audits' findings,
-  keeping their own IDs. `CA-32` and `CA-33` were added by the fresh-session verification of both audits.
+- **CA-NN** (closing audit), **DAR-NNN** (v1 release audit), and **REL-NNN** (combined v1 closing & v2 release audit
+  `03-release-62f9beb`): the outside audits' findings, keeping their own IDs. `CA-32` and `CA-33` were added by the
+  fresh-session verification of the v1 audits.
 - **Pre-D3 IDs** (`R- P- T- I- L- E- D- X- W-`): the stage register in [stage-register/](stage-register/README.md);
   its still-open findings are carried into [findings.md](findings.md) with their IDs unchanged (D-17).
 - **VFY-NNN**: new findings from the planner's verification.
@@ -52,12 +53,14 @@ done, a fresh, clean audit checks the fixes against [findings.md](findings.md).
 
 ## The fix set
 
-Agreed with the user on 2026-11-05 (D-30) and confirmed at the D3 2.3.0 upgrade on 2026-11-23: **every row of
-[findings.md](findings.md)** — the 48 distinct defects of the two release audits, their duplicates, `T-11` and the two
-`VFY` findings, plus the `PLN` defects found during the gate. Nothing is Deferred or Accepted. After HG-8 and the
-post-HG-8 watch fix (2026-12-13), 65 rows are fixed and none is Open. The risks and suggestions `RS-NN` in
-[../issues.md](../issues.md) were triaged on 2026-12-13 (`RS-03`, `RS-05`, `RS-08` fixed; the remaining 19 deferred /
-documented as known limitations).
+Agreed with the user on 2026-11-05 (D-30) and confirmed at the D3 2.3.0 upgrade on 2026-11-23: **every v1 row of
+[findings.md](findings.md)** — the 48 distinct defects of the two v1 release audits, their duplicates, `T-11` and the
+two `VFY` findings, plus the `PLN` defects found during the gate — was fixed (65 rows fixed, 0 Open). The combined
+closing & `1.1.0` release audit ([03-release-62f9beb](audits/03-release-62f9beb/README.md)) added 15 rows
+(`REL-001`–`REL-015`): 12 were fixed in one bounded fix round and 3 low-incidence edge cases (`REL-010`, `REL-011`,
+`REL-013`) were deferred with explicit revisit triggers (88 total rows: 77 fixed, 3 deferred, 8 duplicate, 0 Open). The
+risks and suggestions `RS-NN` in [../issues.md](../issues.md) were triaged on 2026-12-13 (`RS-03`, `RS-05`, `RS-08`
+fixed; the remaining 19 deferred / documented as known limitations).
 
 ## Exit criteria
 

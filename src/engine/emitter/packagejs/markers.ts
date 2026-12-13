@@ -18,7 +18,7 @@ export const EXPORTS_CLOSE = "\uE011";
 /** Where a library's `export` directives go once the barrel pass has decided them. */
 export const EXPORTS_MARKER = `${EXPORTS_OPEN}EXPORTS${EXPORTS_CLOSE}`;
 
-const MARKER_CHARACTERS = [
+export const MARKER_CHARACTERS = [
   IMPORT_OPEN,
   IMPORT_SEP,
   IMPORT_CLOSE,

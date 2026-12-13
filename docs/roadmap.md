@@ -18,8 +18,8 @@ per-stage metrics are in [history/plan-s0-s6.md](history/plan-s0-s6.md) (Trackin
 | S6 | Conformance and ship (6.1–6.8) | js_facade_gen cases 67/90 parity + 16 improved; h3 golden 63/63; Dart gate in CI; version 1.0.0 | Done |
 | S6+ | Watch mode and end-to-end (6.11–6.13) | `test:e2e` 3/3 against real h3-js/three/leaflet; `-w` incremental rebuilds verified byte-for-byte against cold builds | Done |
 | HG | Hardening gate | Every verified finding of the v1 release audits (48: 3 high, 26 medium, 19 low), the open pre-D3 findings, and the release-level audit `03-release-62f9beb` (`REL-001`–`REL-015`) fixed or explicitly deferred with triggers — [hardening/](hardening/README.md) | Done (2026-12-13) — HG-1…HG-8 done; release audit [03-release-62f9beb](hardening/audits/03-release-62f9beb/README.md) imported and 1 bounded fix round closed (12 fixed, 3 deferred) |
-| R1 | Release `1.0.0` | Optional `1.0.0-beta.0` under npm `next` (old S6.9); merge `refactor/orchestration` to `main` and publish `1.0.0` (old S6.10). Publishing is the user's decision (D-07, D-36) | Ready for user review & release (`c8562b7`) |
-| V2 | `dart:js_interop` backend (`1.1.0`) | Second `Backend` (`--target js_interop`) over the same `LinkedProgram`; platform types via `package:web` (D-06, D-34, D-35, D-36) | Ready for user review & release (perf pass + audit-03 fix round complete) |
+| R1 | Release `1.0.0` | Merge `refactor/orchestration` to `main`, tag `v1.0.0`, and publish `1.0.0` (D-07, D-36) | Done (2026-12-13) — PR #2 merged (`4f31c69`), `v1.0.0` tagged & published on npm |
+| V2 | `dart:js_interop` backend (`1.1.0`) | Second `Backend` (`--target js_interop`) over the same `LinkedProgram`; platform types via `package:web` (D-06, D-34, D-35, D-36) | Done (2026-12-13) — PR #3 merged (`4f037f9`), `v1.1.0` and `v1.1.1` tagged & published on npm |
 | L1 | Checker-evaluated utility types | `Record`, `Omit`, `Pick` and mapped types resolve to precise shapes where provable, replacing named fallbacks | Planned |
 | L2 | External-module augmentations | Emit them (modeled and visibly suppressed today) | Planned |
 

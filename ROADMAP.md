@@ -1,8 +1,9 @@
 # Roadmap
 
-**The next release is `1.0.0`.** Its features and hardening gate (HG-1–HG-8,
-plus the release audit fix round) are complete on `refactor/orchestration`.
-`--target js_interop` follows immediately as `1.1.0` on the `v2` branch.
+**`1.0.0` (`package:js`) and `1.1.0` / `1.1.1` (`--target js_interop`) are
+shipped on `main` and npm.** The full compiler rebuild, hardening gate
+(HG-1–HG-8 + release audit `03-release-62f9beb`), and `dart:js_interop` +
+`package:web` backend are live.
 
 The engineering detail lives in [`docs/`](docs/README.md): milestone status in
 [`docs/roadmap.md`](docs/roadmap.md), decisions in
@@ -13,9 +14,9 @@ The engineering detail lives in [`docs/`](docs/README.md): milestone status in
 
 ## Where things stand
 
-`0.5.0` is what npm serves today. Since then the project has been rebuilt as a
-three-phase compiler, **symbol generation → linker → emission**, around a
-target-agnostic IR:
+Since `0.5.0`, the project was rebuilt as a three-phase compiler,
+**symbol generation → linker → emission**, around a target-agnostic IR, and
+released as `1.0.0` (`package:js`) and `1.1.0` / `1.1.1` (`--target js_interop`):
 
 - **S0–S4** made the IR lossless, the link graph truthful, and the semantic
   layer own merging, overloads and naming.
@@ -77,13 +78,13 @@ What v1 does:
 - **Standard utilities stay valid Dart**: `Partial`/`Readonly`/`Required` lower
   to their argument; others (`Record`, `Omit`, …) are named fallbacks.
 
-## v1.1.0 — modern interop (`--target js_interop`)
+## v1.1.0 — modern interop (`--target js_interop`, shipped)
 
-A **`dart:js_interop` backend behind `--target js_interop`** (`v2` branch,
-additive over `1.0.0` so default `package:js` output stays byte-identical). The
-backend seam (`src/engine/emitter/backend.ts`) consumes the same owned
-`LinkedProgram`; platform types map to `package:web` instead of `dart:html`, and
-generated bindings compile under both `dart2js` and `dart2wasm`.
+A **`dart:js_interop` backend behind `--target js_interop`** (shipped in `1.1.0`
+/ `1.1.1`, additive over `1.0.0` so default `package:js` output stays at `1.0.0`
+parity). The backend seam (`src/engine/emitter/backend.ts`) consumes the same
+owned `LinkedProgram`; platform types map to `package:web` instead of `dart:html`,
+and generated bindings compile and run under both `dart2js` and `dart2wasm`.
 
 ## Later
 

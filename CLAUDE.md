@@ -1,9 +1,9 @@
 # CLAUDE.md: dartify
 
 `dartify` (npm: `dart_bindgen`) — a TypeScript `.d.ts` → Dart JS-interop binding generator built on `ts-morph`.
-Solo-developer project. v1 is a drop-in replacement for the archived `dart-lang/js_facade_gen`, targeting
-`package:js`; the next published version is `1.0.0`. Written by an h3 maintainer to replace the archived tool h3
-itself depends on.
+Solo-developer project. `1.0.0` ships a drop-in replacement for the archived `dart-lang/js_facade_gen`, targeting
+`package:js`; `1.1.x` adds `--target js_interop` (`dart:js_interop` + `package:web`). Written by an h3 maintainer to
+replace the archived tool h3 itself depends on.
 
 ## Source of truth
 
@@ -13,9 +13,9 @@ log. `docs/README.md` is the index (reference data, corpora). Refer to decisions
 one instead. `D-01`–`D-07` and `I-01`–`I-15` also exist as pre-D3 **finding** IDs in
 `docs/hardening/stage-register/`; outside it a bare `D-NN` / `I-NN` is a decision / issue (D-17).
 
-**Where things stand:** S0–S6, HG-1–HG-8, the `dart:js_interop` backend (`--target js_interop`, `D-34`–`D-36`), the
-perf/profile pass, and release audit `03-release-62f9beb` + fix round are complete on their branches
-(`refactor/orchestration` for `1.0.0`, `v2` for `1.1.0`). Status: `docs/roadmap.md`; register:
+**Where things stand:** `1.0.0` (`package:js`, PR #2) and `1.1.0` / `1.1.1` (`--target js_interop`, PR #3) are merged
+on `main` and published on npm. S0–S6, HG-1–HG-8, the perf/profile pass, and release audit `03-release-62f9beb` + fix
+round are complete; next planned milestones are `L1` and `L2`. Status: `docs/roadmap.md`; register:
 `docs/hardening/findings.md`. Do not re-derive findings from scratch; a new defect gets a new ID in the register, not
 only a mention in chat.
 

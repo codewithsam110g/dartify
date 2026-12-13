@@ -62,6 +62,6 @@ changes status.
 - Use scoped Conventional Commits such as `fix(P-13): ...` or
   `feat(linker): ...`, with validation recorded in the body.
 
-Release order (D-05, D-07, D-34–D-36): `1.0.0` ships the rebuilt `package:js`
-generator first, followed immediately by `1.1.0` adding `--target js_interop`
-while keeping default `package:js` output at `1.0.0` parity.
+Release status (D-05, D-07, D-34–D-36): `1.0.0` (`package:js`) and `1.1.0` /
+`1.1.1` (`--target js_interop`) are shipped on `main` and npm while keeping
+default `package:js` output at `1.0.0` parity.

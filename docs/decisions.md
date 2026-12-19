@@ -48,6 +48,7 @@ ID, when a brief cites an entry.
 | D-27 | **Reference ledgers change only deliberately**: `test/conformance/ledger.json` and `test/dart/baseline.json`. | 2026-11-05 |
 | D-28 | **Toolchain**: pnpm with a pinned lockfile, tsup ESM bundle, `ts-morph` ≥ 28; generated `*.dart` git-ignored except allow-listed fixtures (refined by D-32). | 2026-11-05 |
 | D-29 | **`docs/history/legacy/` is an exhibit**: not built, not type-checked, not cleaned up. | 2026-11-05 |
+| D-31 | **js_facade_gen parity is a floor, not the goal**: type safety and better DX over `dynamic`; every departure is recorded (refined by D-44). | 2026-11-05 |
 | D-33 | **Who implements is chosen per piece of work**: the planner does small work itself, an implementer takes brief-sized work; same rules either way. | 2026-11-23 |
 | D-34 | **The `dart:js_interop` backend**: `--target js_interop` emits extension types over `dart:js_interop` and `package:web` from the same IR and names as package:js output (`JS$toString` for `Object` members, `$name` for leading-`_` exports). | 2026-12-13 |
 | D-35 | **js_interop output on real packages**: bounds become `JSAny?`; heritage Dart forbids is left out with a diagnostic; partner setters; strict import prefixes; primitive-only conversion. | 2026-12-13 |

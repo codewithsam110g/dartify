@@ -8,7 +8,7 @@ stops.
 
 **Prerequisites**
 
-- The release branch is merged to `main` by the user (D-18) and `main` is checked out clean.
+- A release pull request from `dev` is merged into `main` by the user (D-37) and `main` is checked out clean.
 - The full gate passes on that commit, including `pnpm test:stress` (`docs/process.md`).
 - `package.json` `version` and the CHANGELOG heading name the version; the CHANGELOG entry has its date.
 - `npm whoami` shows an account with publish rights to `dart_bindgen`.

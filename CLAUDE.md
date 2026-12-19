@@ -41,7 +41,7 @@ D3: planner/implementer loop per `docs/process.md`. The implementer builds only 
 registers current in the same change as the code: the finding's row in `docs/hardening/findings.md` (and, for a pre-D3
 ID, `docs/hardening/stage-register/FINDINGS.md` plus its area file), `docs/roadmap.md`, `CHANGELOG.md`. When an entry
 under "Non-obvious things" stops being true, remove it — a stale warning is worse than none. Scratch files go in the
-session scratchpad, never in the repo. `refactor/orchestration` is the working branch; `main` is what ships (D-18).
+session scratchpad, never in the repo. `dev` is the working branch; `main` holds only released code and moves only through a release PR from `dev` (D-37).
 
 ## Commands
 

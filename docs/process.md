@@ -126,9 +126,11 @@ the amount of code it writes.
 
 ## Branches, worktrees and commits
 
-- **Branches.** `refactor/orchestration` is the milestone branch for all work up to the `1.0.0` release (D-18);
-  each brief gets a short-lived branch `<brief-id>` from it and merges back at `/d3-merge`. `main` is what npm ships
-  (`0.5.0` today) and is merged into only at a release, which is the user's decision. Commit messages follow
+- **Branches (D-37).** `dev` is the working branch: each brief gets a short-lived branch `<brief-id>` from it and
+  merges back at `/d3-merge`. `main` holds only released code: it moves only when the user merges a release pull
+  request from `dev`, and that commit is tagged and published ([procedures/release.md](procedures/release.md)).
+  Nothing is committed to `main` directly, docs included; a fix that cannot wait for unreleased work on `dev` goes on
+  `hotfix/<id>` from `main`, and `main` is merged back into `dev` after that release. Commit messages follow
   Conventional Commits (`fix(E-32): …`, `docs(hardening): …`) and cite finding IDs (D-17). A PR (only when the user asks for one)
   explains the behaviour change, lists the validation commands run, and shows before/after Dart for emitter changes.
 - **Worktrees.** Each implementer works in its own git worktree, which **the planner creates from the milestone branch**
@@ -143,7 +145,7 @@ the amount of code it writes.
   A phase checkpoint inside a long brief may be committed on the brief's branch.
 - **Merging** (`/d3-merge`): review and commit on the brief's branch; `git merge --no-ff --no-commit` from the main
   checkout; the registers below updated **inside the merge commit**; then the gate on the merged result. A failure there
-  is fixed on the milestone branch before anything else merges. After the merge, `refactor/orchestration` is pushed
+  is fixed on the milestone branch before anything else merges. After the merge, `dev` is pushed
   (standing approval); `main`, tags and publishing still need the user.
 - **At every merge**, in the merge commit: `CHANGELOG.md` Unreleased, `roadmap.md`'s status, `issues.md`, the brief's
   status line, any procedure in `docs/procedures/` whose steps the round changed; when a stage-register finding is touched, its row in `docs/hardening/stage-register/FINDINGS.md` and its area file; for an HG brief,

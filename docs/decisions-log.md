@@ -33,7 +33,7 @@ D-05–D-15 is in [history/plan-s0-s6.md](history/plan-s0-s6.md).
 ---
 
 ### D-01: Project name
-- **Status:** Accepted
+- **Status:** Superseded by D-38
 - **Scope:** global
 - **Date:** 2026-11-05
 - **Decision:** Project name **dartify**, published to npm as **`dart_bindgen`**. Public GitHub repository `codewithsam110g/dartify`. Solo-developer project.
@@ -150,7 +150,7 @@ D-05–D-15 is in [history/plan-s0-s6.md](history/plan-s0-s6.md).
 - **Ref:** [hardening/stage-register/README.md](hardening/stage-register/README.md)
 
 ### D-18: Branches
-- **Status:** Accepted
+- **Status:** Superseded by D-37
 - **Scope:** global
 - **Date:** 2026-11-05
 - **Decision:** **Branches:** `refactor/orchestration` is the working branch (broken states between briefs are fine); `main` is what ships to npm and is touched only at a release.
@@ -285,3 +285,29 @@ D-05–D-15 is in [history/plan-s0-s6.md](history/plan-s0-s6.md).
 - **Decision:** **Refines D-07 and D-30.** `1.0.0` ships the hardened `package:js` generator on `main` first. The `dart:js_interop` backend (`--target js_interop`) was developed on the `v2` branch before publishing `1.0.0` and ships immediately after `1.0.0` as **`1.1.0`** (strictly additive: default target stays `package:js` and `package:js` output is byte-identical across 2,060 files).
 - **Supersedes:** D-07, D-30 (refines them; the reason is in the Decision line above)
 - **Ref:** D-06, D-07, D-30, D-34
+
+### D-37: Branches: `dev` for work, `main` for releases only
+- **Status:** Accepted
+- **Scope:** global
+- **Date:** 2026-12-19
+- **Decision:** **`dev` is the working branch**: each brief branches from it and merges back, it is pushed after every merge, and broken states between briefs are fine. **`main` holds only released code**: it moves only when the user merges a release pull request from `dev`, and that commit is the one tagged and published (`docs/procedures/release.md`). Nothing is committed to `main` directly, docs included. A fix that cannot wait for unreleased work on `dev` goes on a `hotfix/<id>` branch from `main`, is released through a pull request into `main`, and `main` is then merged back into `dev`. GitHub's default branch stays `main`, so the repository page shows what npm ships; contributions target `dev`.
+- **Why:** `refactor/orchestration` named a refactor that is finished, and after `1.0.0`/`1.1.x` post-release fixes (the `1.1.1` README, roadmap status) were committed straight to `main`, which left the working branch behind it. One working branch and one release-only branch keeps both honest. Turned down: `main` as the working branch plus a separate release branch, which is conventional but would show unreleased docs on the repository page and invert the "`main` is what ships" rule the procedures already rely on.
+- **Supersedes:** D-18. The working branch is renamed from `refactor/orchestration` to `dev` (same history, nothing lost: `refactor/orchestration`, `v2` and `codex-audit` were all merged into `main`), and `main`'s rule is tightened from "touched only at a release" to "moves only through a release pull request".
+- **Ref:** [process.md](process.md), [procedures/release.md](procedures/release.md)
+
+### D-38: Public name `dart_bindgen` everywhere
+- **Status:** Accepted
+- **Scope:** global
+- **Date:** 2026-12-19
+- **Decision:** The project's public name is **`dart_bindgen`** everywhere a user meets it: the npm package and CLI command (unchanged), the GitHub repository (`codewithsam110g/dart_bindgen`, renamed from `codewithsam110g/dartify`; GitHub redirects the old URLs), the public site, the README and the docs. Solo-developer project (unchanged).
+- **Why:** the npm name `dartify` belongs to an unrelated package for the same purpose (one version, `0.1.0`, published 2025-07-04, nothing since) that also installs a `dartify` command. A repository and a site called dartify send people to `npm i dartify`, which installs someone else's code. `dart-bindgen` and `dartbindgen` are unregistered on npm, and npm refuses new names that differ from an existing one only by punctuation. Turned down: keeping "dartify" as the project name and showing the install line everywhere (the confusion stays); asking the owner for the npm name (out of our hands, and a second rename if it works).
+- **Supersedes:** D-01. The project name changes from dartify to `dart_bindgen` and the repository is renamed to match; the npm name, the command and the solo-developer setup do not change.
+- **Ref:** `package.json`, D-39
+
+### D-39: The public site
+- **Status:** Accepted
+- **Scope:** area: site
+- **Date:** 2026-12-19
+- **Decision:** The public site lives in **a separate public repository** and uses `dart_bindgen` only as a **published npm package**, never this repository's source. It is **fully static**: generation runs in the visitor's browser, and the example gallery is compiled with dart2js and dart2wasm in that repository's CI. It is hosted on **Cloudflare** at **`dart-bindgen.ssrk.dev`**. It depends on a public in-memory API from this package (planned for `1.2.0`).
+- **Why:** an outside consumer tests what npm actually ships and catches packaging defects that importing this repository's source would hide (today `import "dart_bindgen"` runs the CLI, and `I-02` was found this way); site work also stays out of these docs and out of `main`. In-browser generation was measured in a spike: h3 and Leaflet, both targets, byte-identical to the CLI in headless Chrome, about 1.2 MB brotli, 55-130 ms per file. Cloudflare: the domain's DNS is already there and static requests are free without a cap. Turned down: a `site/` folder in this repository (needed an exception to the branch rule and hides packaging defects); generation on a server (cold starts, untrusted input on a server); Vercel (monthly bandwidth cap on the Hobby plan, while every playground visit downloads the TypeScript compiler).
+- **Ref:** [issues.md](issues.md) (`I-02`, `RS-26`)

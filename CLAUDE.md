@@ -15,7 +15,8 @@ one instead. `D-01`–`D-07` and `I-01`–`I-15` also exist as pre-D3 **finding*
 
 **Where things stand:** `1.0.0` (`package:js`, PR #2) and `1.1.0` / `1.1.1` (`--target js_interop`, PR #3) are merged
 on `main` and published on npm. S0–S6, HG-1–HG-8, the perf/profile pass, and release audit `03-release-62f9beb` + fix
-round are complete; next planned milestones are `L1` and `L2`. Status: `docs/roadmap.md`; register:
+round are complete. In progress: `API` (`1.2.0` public API, brief `API-1`, D-40, D-42); then `API-W`
+(`1.3.0` watch session API), `L1` and `L2`. Status: `docs/roadmap.md`; register:
 `docs/hardening/findings.md`. Do not re-derive findings from scratch; a new defect gets a new ID in the register, not
 only a mention in chat.
 

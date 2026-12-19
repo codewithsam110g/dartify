@@ -157,7 +157,7 @@ D-05–D-15 is in [history/plan-s0-s6.md](history/plan-s0-s6.md).
 - **Ref:** [process.md](process.md)
 
 ### D-19: Three-phase pipeline
-- **Status:** Accepted
+- **Status:** Refined by D-40
 - **Scope:** area: pipeline
 - **Date:** 2026-11-05
 - **Decision:** **Three-phase pipeline**: symbol generation (`phase/symbolGeneration.ts` → `parser/*` → IR → `SymbolTable`) → semantic + linker (`semantic/*`, `linkerPhase.ts`) → emission (`phase/emitterPhase.ts` → `Backend`). `Transpiler` seams: `analyze()`, `analyzeProgram()`, `render()`, `transpile()`, static `transpileFromString()`.
@@ -296,7 +296,7 @@ D-05–D-15 is in [history/plan-s0-s6.md](history/plan-s0-s6.md).
 - **Ref:** [process.md](process.md), [procedures/release.md](procedures/release.md)
 
 ### D-38: Public name `dart_bindgen` everywhere
-- **Status:** Accepted
+- **Status:** Refined by D-42
 - **Scope:** global
 - **Date:** 2026-12-19
 - **Decision:** The project's public name is **`dart_bindgen`** everywhere a user meets it: the npm package and CLI command (unchanged), the GitHub repository (`codewithsam110g/dart_bindgen`, renamed from `codewithsam110g/dartify`; GitHub redirects the old URLs), the public site, the README and the docs. Solo-developer project (unchanged).
@@ -305,9 +305,36 @@ D-05–D-15 is in [history/plan-s0-s6.md](history/plan-s0-s6.md).
 - **Ref:** `package.json`, D-39
 
 ### D-39: The public site
-- **Status:** Accepted
+- **Status:** Refined by D-41
 - **Scope:** area: site
 - **Date:** 2026-12-19
 - **Decision:** The public site lives in **a separate public repository** and uses `dart_bindgen` only as a **published npm package**, never this repository's source. It is **fully static**: generation runs in the visitor's browser, and the example gallery is compiled with dart2js and dart2wasm in that repository's CI. It is hosted on **Cloudflare** at **`dart-bindgen.ssrk.dev`**. It depends on a public in-memory API from this package (planned for `1.2.0`).
 - **Why:** an outside consumer tests what npm actually ships and catches packaging defects that importing this repository's source would hide (today `import "dart_bindgen"` runs the CLI, and `I-02` was found this way); site work also stays out of these docs and out of `main`. In-browser generation was measured in a spike: h3 and Leaflet, both targets, byte-identical to the CLI in headless Chrome, about 1.2 MB brotli, 55-130 ms per file. Cloudflare: the domain's DNS is already there and static requests are free without a cap. Turned down: a `site/` folder in this repository (needed an exception to the branch rule and hides packaging defects); generation on a server (cold starts, untrusted input on a server); Vercel (monthly bandwidth cap on the Hobby plan, while every playground visit downloads the TypeScript compiler).
 - **Ref:** [issues.md](issues.md) (`I-02`, `RS-26`)
+
+### D-40: The public API (`1.2.0`)
+- **Status:** Accepted
+- **Scope:** global
+- **Date:** 2026-12-19
+- **Decision:** From `1.2.0` the package has a **typed public API** with two entry points. **`dart_bindgen`** runs anywhere JavaScript runs: everything reachable from it imports no Node built-in, reads no `process`, never prints and never depends on a current directory. **`dart_bindgen/node`** adds the disk file system, input globbing and output writing. The API generates in one shot over a file system the caller supplies (in memory or on disk) and returns the generated files, every diagnostic (syntax, symbol generation, link and backend) and the structured reports as data, with an optional callback for the human-readable log lines. TypeScript's standard library is built in and exported; other packages' typings can be linked in, are read for types and are never emitted. **The CLI uses only these two entry points**, like an outside user; its watch mode (`-w`) is the one exception until a public build-session API ships in `1.3.0`. The IR, ts-morph and TypeScript objects never appear in a public type, and the package's `exports` block deep imports. Generated output does not depend on the file system or environment that produced it. Everything exported from the two entry points follows semver from `1.2.0`.
+- **Why:** the public site (D-39) and any tool that embeds the generator need a library, and today the package's `main` is the CLI, so importing it runs the CLI. Keeping compiler objects out of the public types lets a later move to TypeScript 7's API (`RS-26`) happen without breaking users. Making the CLI a consumer keeps the CLI and the API from drifting. A browser spike (2026-12-19) showed the pipeline runs in a browser with output byte-identical to the CLI, and that a hidden `process.cwd()` dependency silently dropped a declaration (`I-02`), hence the strict boundary. The watch session was left for `1.3.0`: nothing in `1.2.0` needs it, and making it public freezes the incremental-build contract. Turned down: exporting `Transpiler` as it is (ts-morph types and Node-only paths in the public surface); separate browser and Node builds (two code paths that drift); exporting the IR (would freeze an internal contract, D-11).
+- **Supersedes:** D-19 (refines it: `Transpiler` and its seams stay internal; the two public entry points sit in front of them).
+- **Ref:** [milestones/API-1.md](milestones/API-1.md), [issues.md](issues.md) (`I-02`, `RS-26`)
+
+### D-41: Ready-made bindings come from the site
+- **Status:** Accepted
+- **Scope:** area: site
+- **Date:** 2026-12-19
+- **Decision:** Ready-made, verified bindings for popular npm packages are built and published by the **site repository** (D-39) from the **published** `dart_bindgen` package: generated in both targets, checked with `dart analyze`, compiled with dart2js and dart2wasm and run where a runtime probe exists, and offered for download per package version and per `dart_bindgen` version. This repository ships no bindings; it keeps `pnpm real-packages` as its own release check.
+- **Why:** bindings depend on the library's version, the generator's version and the target, so publishing them is a catalogue with its own cadence, and building them from the npm package tests what users actually get. Turned down: shipping bindings inside the npm package (Dart users don't install from npm, and every catalogue update would need a generator release); a pub.dev package per library for now (an ongoing commitment per upstream library; worth revisiting once the catalogue shows what people use).
+- **Supersedes:** D-39 (refines it: the site also hosts the bindings catalogue).
+- **Ref:** D-39
+
+### D-42: Generated Dart says `dart_bindgen` too
+- **Status:** Accepted
+- **Scope:** global
+- **Date:** 2026-12-19
+- **Decision:** `1.2.0` renames the project's name inside generated Dart: the support library file `dartify_support.dart` becomes `dart_bindgen_support.dart` (with its `library` line), and the fallback library name `dartify_<name>` (for files whose name is not a Dart identifier) becomes `dart_bindgen_<name>`; the internal keys `dartify-support` and `dartify:generated` follow for consistency. This is the **only** deliberate change to generated output in `1.2.0`: from then on, "`package:js` output is byte-identical to `1.0.0`" means identical once these names are mapped. It lands as its own change after API-1, checked by comparing every corpus with `1.1.1` under that mapping. The changelog tells users to regenerate into a clean folder and delete the old `dartify_support.dart`.
+- **Why:** one name everywhere (D-38) is cheapest now, before the package is publicised and while no user depends on these names. Generated libraries import and re-export the support library themselves, so users only regenerate. Strictly it is a change to output files in a minor release; shipping it as `2.0.0` was turned down because nobody depends on these names yet. Keeping it out of API-1 keeps that brief's "no output change" proof exact.
+- **Supersedes:** D-38 (refines it: the name now also covers generated Dart).
+- **Ref:** D-05, D-36, D-38

@@ -56,6 +56,8 @@ ID, when a brief cites an entry.
 | D-36 | **Release order and `1.1.0` versioning**: `1.0.0` ships `package:js` first; `--target js_interop` is strictly additive and ships next as `1.1.0` (refines D-07, D-30). | 2026-12-13 |
 | D-37 | **Branches**: `dev` is the working branch; `main` holds only released code and moves only through a release pull request from `dev` (supersedes D-18). | 2026-12-19 |
 | D-38 | **Public name `dart_bindgen` everywhere**: npm, CLI, GitHub repo `codewithsam110g/dart_bindgen`, site, README and docs (supersedes D-01). | 2026-12-19 |
+| D-40 | **Public API (`1.2.0`)**: entries `dart_bindgen` (runs anywhere: no Node built-ins, `process`, printing or cwd) and `dart_bindgen/node`; files, diagnostics and reports returned as data; the CLI uses only these entries (`-w` excepted until `1.3.0`); no IR or compiler objects in public types. | 2026-12-19 |
+| D-42 | **Generated Dart says `dart_bindgen`** (`dart_bindgen_support.dart`, `dart_bindgen_<name>`): the one deliberate output change in `1.2.0`; byte-identity with `1.0.0` holds once these names are mapped. | 2026-12-19 |
 | HD-01 | The hardening gate keeps its decisions, register and briefs in `docs/hardening/`; imported audits are documents only. | 2026-11-05 |
 | HD-08 | CI pins the exact Dart SDK of the analyzer baseline; the SDK and `test/dart/baseline.json` change together. | 2026-11-05 |
 | HD-13 | **TypeScript syntax errors are generation failures**: every one reported with `file:line:col TSnnnn`, nothing written, exit 1 (refined by HD-16). | 2026-11-05 |
@@ -70,7 +72,7 @@ ID, when a brief cites an entry.
 | emitter | D-23, D-24, D-25, D-26 |
 | release | D-30, D-36 |
 | toolchain | D-32 |
-| site | D-39 |
+| site | D-39, D-41 |
 
 Hardening decisions by area are listed in [hardening/decisions.md](hardening/decisions.md).
 

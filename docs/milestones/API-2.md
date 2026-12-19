@@ -49,4 +49,21 @@ None new. `dart_bindgen@1.1.1` is installed only into a temp directory for API2-
 
 ## Planner rulings
 
+**2026-12-19, review of the report (status `done`).** Accepted, to merge **after API-1** (D-42).
+
+- Verified by the planner in the worktree: the `src/` diff is exactly the seven literals in six emitter files; no
+  `dartify` remains in `src/` outside comments; no `DARTIFY_*` line in the test diff; the six changed test files pass
+  (218/218) and `tsc --noEmit` is clean. The implementer's full gate (910 passed / 48 skipped, Dart 36/36, e2e 6/6,
+  incremental 23/23) and its parity run (24 corpora x 2 targets, 1,973 files, 0 differences under the mapping) are
+  taken from the report; the full gate runs again on the merged result.
+- Deviations 1 to 5 accepted. Widening "the synthetic fixtures" to the Dart gate's 20 sets was the right reading.
+- Nit (planner): the rewritten `CLAUDE.md` entry still ends "Generated identifiers must not be renamed"; at merge it
+  becomes "must not change again without a decision".
+- Note for the changelog: the support library's import prefix (`as dart_bindgen_support`) follows from the file name,
+  so it changes with it; covered by D-42.
+- **Merge interaction:** API-1's parity tier compares with `1.1.1` byte for byte. After this merges on top of API-1,
+  that tier must apply the D-42 mapping exactly as this report's script does, or it fails. Handled at the API-2 merge.
+- Proposal 2 (keep the parity comparison as a repeatable release check) is covered by API-1's parity tier.
+- Proposal 3 (gate counts 908 to 910) is done at milestone close.
+
 ## History

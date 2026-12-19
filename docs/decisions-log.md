@@ -61,7 +61,7 @@ D-05–D-15 is in [history/plan-s0-s6.md](history/plan-s0-s6.md).
 - **Ref:** [process.md](process.md)
 
 ### D-05: v1 is a js_facade_gen drop-in targeting package:js
-- **Status:** Refined by D-31
+- **Status:** Superseded by D-43
 - **Scope:** global
 - **Date:** 2026-11-05
 - **Decision:** **v1 is a drop-in replacement for the archived `dart-lang/js_facade_gen`, targeting `package:js`.** Deliberate: existing users' `package:js` / `dart:html` dependencies extend past the generated bindings, so swapping the tool is near-zero friction where a migration is a project. v1 also emits the `dart:html` / `dart:typed_data` substitution imports js_facade_gen produced. Do not propose migrating the primary backend to `dart:js_interop`. The README states the `package:js` target explicitly.
@@ -313,7 +313,7 @@ D-05–D-15 is in [history/plan-s0-s6.md](history/plan-s0-s6.md).
 - **Ref:** [issues.md](issues.md) (`I-02`, `RS-26`)
 
 ### D-40: The public API (`1.2.0`)
-- **Status:** Accepted
+- **Status:** Refined by D-43
 - **Scope:** global
 - **Date:** 2026-12-19
 - **Decision:** From `1.2.0` the package has a **typed public API** with two entry points. **`dart_bindgen`** runs anywhere JavaScript runs: everything reachable from it imports no Node built-in, reads no `process`, never prints and never depends on a current directory. **`dart_bindgen/node`** adds the disk file system, input globbing and output writing. The API generates in one shot over a file system the caller supplies (in memory or on disk) and returns the generated files, every diagnostic (syntax, symbol generation, link and backend) and the structured reports as data, with an optional callback for the human-readable log lines. TypeScript's standard library is built in and exported; other packages' typings can be linked in, are read for types and are never emitted. **The CLI uses only these two entry points**, like an outside user; its watch mode (`-w`) is the one exception until a public build-session API ships in `1.3.0`. The IR, ts-morph and TypeScript objects never appear in a public type, and the package's `exports` block deep imports. Generated output does not depend on the file system or environment that produced it. Everything exported from the two entry points follows semver from `1.2.0`.
@@ -331,10 +331,19 @@ D-05–D-15 is in [history/plan-s0-s6.md](history/plan-s0-s6.md).
 - **Ref:** D-39
 
 ### D-42: Generated Dart says `dart_bindgen` too
-- **Status:** Accepted
+- **Status:** Refined by D-43
 - **Scope:** global
 - **Date:** 2026-12-19
 - **Decision:** `1.2.0` renames the project's name inside generated Dart: the support library file `dartify_support.dart` becomes `dart_bindgen_support.dart` (with its `library` line), and the fallback library name `dartify_<name>` (for files whose name is not a Dart identifier) becomes `dart_bindgen_<name>`; the internal keys `dartify-support` and `dartify:generated` follow for consistency. This is the **only** deliberate change to generated output in `1.2.0`: from then on, "`package:js` output is byte-identical to `1.0.0`" means identical once these names are mapped. It lands as its own change after API-1, checked by comparing every corpus with `1.1.1` under that mapping. The changelog tells users to regenerate into a clean folder and delete the old `dartify_support.dart`.
 - **Why:** one name everywhere (D-38) is cheapest now, before the package is publicised and while no user depends on these names. Generated libraries import and re-export the support library themselves, so users only regenerate. Strictly it is a change to output files in a minor release; shipping it as `2.0.0` was turned down because nobody depends on these names yet. Keeping it out of API-1 keeps that brief's "no output change" proof exact.
 - **Supersedes:** D-38 (refines it: the name now also covers generated Dart).
 - **Ref:** D-05, D-36, D-38
+
+### D-43: The next release is `2.0.0`, and `dart:js_interop` becomes the default
+- **Status:** Accepted
+- **Scope:** global
+- **Date:** 2026-12-20
+- **Decision:** The next release is **`2.0.0`**, not `1.2.0`. It carries the public API (D-40), the generated-name rename (D-42) and a new **default output: `--target js_interop`**. `package:js` output stays available with `--target package:js`, for projects coming from js_facade_gen, and both outputs are supported (what that means for the `package:js` output is a separate decision). The watch-session API planned for `1.3.0` becomes `2.1.0`. Wherever D-40 and D-42 say `1.2.0`, read `2.0.0`.
+- **Why:** dart:js_interop is the interop Dart is moving to and the only one that compiles to WebAssembly, and on 26 real packages it compiles for all 26. Changing the default and renaming generated files both change what an existing user gets when they regenerate without new flags, which semver treats as breaking; a major version tells anyone on `^1.x` to regenerate deliberately, and npm does not upgrade them by itself (npm counted 667 downloads in the week after `1.1.1`, mostly release activity). Turned down: shipping it as `1.2.0` with a CHANGELOG note.
+- **Supersedes:** D-05 (`package:js` is no longer the primary output or the default). Refines D-40 and D-42 (their version).
+- **Ref:** D-36, D-40, D-42

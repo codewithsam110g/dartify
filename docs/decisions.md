@@ -32,7 +32,6 @@ ID, when a brief cites an entry.
 | D-02 | License: **Apache-2.0**. | 2026-11-05 |
 | D-03 | Process: **D3**, per `docs/process.md` (refined by D-33). | 2026-11-05 |
 | D-04 | **No commits by implementation agents**; the planner commits after review. **No AI attribution** anywhere. | 2026-11-05 |
-| D-05 | **v1 is a js_facade_gen drop-in targeting `package:js`**; never propose moving the primary backend to `dart:js_interop` (refined by D-31). | 2026-11-05 |
 | D-07 | **The next published version is `1.0.0`**; no intermediate point releases; optional `1.0.0-beta.n` under npm `next` (refined by D-36). | 2026-11-05 |
 | D-08 | **Input is declaration files only**: no function-body, statement, implementation-inference or expression lowering. | 2026-11-05 |
 | D-09 | **Never degrade silently**: every unrepresentable construct stays visible and gets a diagnostic. | 2026-11-05 |
@@ -58,6 +57,7 @@ ID, when a brief cites an entry.
 | D-38 | **Public name `dart_bindgen` everywhere**: npm, CLI, GitHub repo `codewithsam110g/dart_bindgen`, site, README and docs (supersedes D-01). | 2026-12-19 |
 | D-40 | **Public API (`1.2.0`)**: entries `dart_bindgen` (runs anywhere: no Node built-ins, `process`, printing or cwd) and `dart_bindgen/node`; files, diagnostics and reports returned as data; the CLI uses only these entries (`-w` excepted until `1.3.0`); no IR or compiler objects in public types. | 2026-12-19 |
 | D-42 | **Generated Dart says `dart_bindgen`** (`dart_bindgen_support.dart`, `dart_bindgen_<name>`): the one deliberate output change in `1.2.0`; byte-identity with `1.0.0` holds once these names are mapped. | 2026-12-19 |
+| D-43 | **Next release is `2.0.0`; the default output becomes `--target js_interop`**; `package:js` stays available for js_facade_gen projects (supersedes D-05; D-40/D-42 read `2.0.0`). | 2026-12-20 |
 | HD-01 | The hardening gate keeps its decisions, register and briefs in `docs/hardening/`; imported audits are documents only. | 2026-11-05 |
 | HD-08 | CI pins the exact Dart SDK of the analyzer baseline; the SDK and `test/dart/baseline.json` change together. | 2026-11-05 |
 | HD-13 | **TypeScript syntax errors are generation failures**: every one reported with `file:line:col TSnnnn`, nothing written, exit 1 (refined by HD-16). | 2026-11-05 |

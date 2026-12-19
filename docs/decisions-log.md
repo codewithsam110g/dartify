@@ -239,7 +239,7 @@ D-05–D-15 is in [history/plan-s0-s6.md](history/plan-s0-s6.md).
 - **Ref:** [roadmap.md](roadmap.md)
 
 ### D-31: js_facade_gen parity is a floor, not the goal
-- **Status:** Accepted
+- **Status:** Refined by D-44
 - **Scope:** global
 - **Date:** 2026-11-05
 - **Decision:** **Refines D-05: js_facade_gen parity is a floor, not the goal.** dartify's aim is type safety and a better developer experience instead of `dynamic` everywhere. Output matches js_facade_gen where that serves users and may be better where it can (named types, correct dispatch, typed interop). Every departure is deliberate: recorded in `test/conformance/ledger.json` (D-27) or, for a design-level one, in an HD. Command-line parity is best effort (HD-07).
@@ -347,3 +347,12 @@ D-05–D-15 is in [history/plan-s0-s6.md](history/plan-s0-s6.md).
 - **Why:** dart:js_interop is the interop Dart is moving to and the only one that compiles to WebAssembly, and on 26 real packages it compiles for all 26. Changing the default and renaming generated files both change what an existing user gets when they regenerate without new flags, which semver treats as breaking; a major version tells anyone on `^1.x` to regenerate deliberately, and npm does not upgrade them by itself (npm counted 667 downloads in the week after `1.1.1`, mostly release activity). Turned down: shipping it as `1.2.0` with a CHANGELOG note.
 - **Supersedes:** D-05 (`package:js` is no longer the primary output or the default). Refines D-40 and D-42 (their version).
 - **Ref:** D-36, D-40, D-42
+
+### D-44: `package:js` output: working bindings in js_facade_gen's shape
+- **Status:** Accepted
+- **Scope:** global
+- **Date:** 2026-12-20
+- **Decision:** From `2.0.0`, `package:js` output aims to compile and work for the same libraries as `dart:js_interop` output (the measure: the 26 real packages of `docs/v2-real-packages.md` compile in both), while keeping js_facade_gen's shape of code, meaning the same names, classes and members a js_facade_gen user already calls, so that moving to dart_bindgen needs few code changes. The promise that `package:js` output is byte-identical to `1.0.0` ends with `2.0.0`: every change to `package:js` output is deliberate and recorded, and the js_facade_gen conformance cases (`test/conformance/ledger.json`, D-27) keep checking the shape. There is no flag that reproduces `1.x` output; the `1.x` line stays on npm (`npm i dart_bindgen@1`). The work is part of `2.0.0`, so every change to generated output lands in one major release.
+- **Why:** people switch generators to get working bindings, not the same errors. 17 of the 26 packages fail in `package:js` output today because of Dart class rules (an override must accept its parent's parameter types, a field cannot share a name with a method, a class cannot inherit from itself) that the frozen output never handled; `dart:js_interop` output got the equivalent fixes in D-35. Turned down: a strict flag reproducing `1.x` output (a second, frozen emitter to maintain inside `2.x` for output `1.x` already provides); doing the fixes in a `2.x` minor (they are likely to change output that compiles today, as D-35 did).
+- **Supersedes:** D-31 (refines it: parity stays a floor, and working output in both formats becomes the goal; ends for `2.0.0` the byte-identity promise stated with D-36).
+- **Ref:** D-27, D-35, D-36, D-43, [v2-real-packages.md](v2-real-packages.md)

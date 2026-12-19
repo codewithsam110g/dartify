@@ -48,7 +48,6 @@ ID, when a brief cites an entry.
 | D-27 | **Reference ledgers change only deliberately**: `test/conformance/ledger.json` and `test/dart/baseline.json`. | 2026-11-05 |
 | D-28 | **Toolchain**: pnpm with a pinned lockfile, tsup ESM bundle, `ts-morph` ≥ 28; generated `*.dart` git-ignored except allow-listed fixtures (refined by D-32). | 2026-11-05 |
 | D-29 | **`docs/history/legacy/` is an exhibit**: not built, not type-checked, not cleaned up. | 2026-11-05 |
-| D-31 | **js_facade_gen parity is a floor, not the goal**: type safety and better DX over `dynamic`; every departure is recorded. | 2026-11-05 |
 | D-33 | **Who implements is chosen per piece of work**: the planner does small work itself, an implementer takes brief-sized work; same rules either way. | 2026-11-23 |
 | D-34 | **The `dart:js_interop` backend**: `--target js_interop` emits extension types over `dart:js_interop` and `package:web` from the same IR and names as package:js output (`JS$toString` for `Object` members, `$name` for leading-`_` exports). | 2026-12-13 |
 | D-35 | **js_interop output on real packages**: bounds become `JSAny?`; heritage Dart forbids is left out with a diagnostic; partner setters; strict import prefixes; primitive-only conversion. | 2026-12-13 |
@@ -58,6 +57,7 @@ ID, when a brief cites an entry.
 | D-40 | **Public API (`1.2.0`)**: entries `dart_bindgen` (runs anywhere: no Node built-ins, `process`, printing or cwd) and `dart_bindgen/node`; files, diagnostics and reports returned as data; the CLI uses only these entries (`-w` excepted until `1.3.0`); no IR or compiler objects in public types. | 2026-12-19 |
 | D-42 | **Generated Dart says `dart_bindgen`** (`dart_bindgen_support.dart`, `dart_bindgen_<name>`): the one deliberate output change in `1.2.0`; byte-identity with `1.0.0` holds once these names are mapped. | 2026-12-19 |
 | D-43 | **Next release is `2.0.0`; the default output becomes `--target js_interop`**; `package:js` stays available for js_facade_gen projects (supersedes D-05; D-40/D-42 read `2.0.0`). | 2026-12-20 |
+| D-44 | **`package:js` output: working bindings in js_facade_gen's shape** (aim: the 26 real packages compile in both outputs); byte-identity with `1.0.0` ends at `2.0.0`; no strict `1.x` flag (refines D-31). | 2026-12-20 |
 | HD-01 | The hardening gate keeps its decisions, register and briefs in `docs/hardening/`; imported audits are documents only. | 2026-11-05 |
 | HD-08 | CI pins the exact Dart SDK of the analyzer baseline; the SDK and `test/dart/baseline.json` change together. | 2026-11-05 |
 | HD-13 | **TypeScript syntax errors are generation failures**: every one reported with `file:line:col TSnnnn`, nothing written, exit 1 (refined by HD-16). | 2026-11-05 |

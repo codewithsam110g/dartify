@@ -23,7 +23,7 @@ only a mention in chat.
 ## Non-negotiables
 
 - Default output targets `package:js` until `2.0.0`, which makes `--target js_interop` the default (D-43); `--target js_interop` selects the `dart:js_interop` + `package:web` backend
-  over the same `LinkedProgram` (D-06, D-34, D-35). `package:js` output stays byte-identical to `1.0.0`.
+  over the same `LinkedProgram` (D-06, D-34, D-35). `package:js` output stays byte-identical to `1.0.0` until `2.0.0`, which deliberately changes it to make it work (D-44).
 - Release order (D-07, D-36): `1.0.0` ships `package:js` first; `--target js_interop` ships next as `1.1.0`.
 - Input is declaration files only — no function-body, statement or expression lowering (D-08).
 - Never degrade silently; degrade to a *named*, documented typedef, never bare `dynamic` (D-09, D-10).

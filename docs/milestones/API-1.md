@@ -75,4 +75,28 @@ directory; say which). No new runtime dependency. Anything else is a proposal.
 
 ## Planner rulings
 
+**2026-12-20, review of the report (status `partial`, one clause).** Verified by the planner in the worktree:
+`tsc --noEmit` clean; `pnpm test` 1015 passed / 121 skipped; `pnpm test:parity` 71/71 (33 fixture sets and 90
+conformance inputs in both targets, plus 18 CLI command lines, byte-identical to `dart_bindgen@1.1.1`);
+`pnpm test:browser` 1 passed (+1 CI-only). `exports` (`.`, `./node`, `./package.json`), `main` and `sideEffects`
+checked by hand. The remaining gate tiers are taken from the report and run again at `/d3-merge`.
+
+- **The brief was wrong on API1-4 and API1-9 (e), and so is D-40:** "linked files are read for types and never
+  emitted" contradicts shipped behaviour. The `1.1.1` CLI already writes bindings for referenced `node_modules`
+  typings (`@types/leaflet` also gives `geojson/index.dart`), and the Dart gate's imports rely on it. The implementer
+  kept the shipped behaviour for disk and memory; accepted. The correction to D-40 is a new decision, pending the
+  user's OK.
+- **The brief's "45 unresolved geojson references" was a line count** taken by the planner, not a reference count.
+  The implementer's figures stand: 61 missing `geojson.*` edges (11 names, 90 broken symbols) unlinked, 0 linked.
+- Deviations 1 to 5 and 7 to 11 accepted. The CLI's imports of `src/reporting/*` count as its own CLI-only output
+  modules, which API1-8 allows.
+- **Deviation 6, should-fix:** the core answers `/` as its current directory, and `createNodeFileSystem` inherits that,
+  so the CLI no longer finds type roots under the process's working directory. Fix: the Node entry passes the real
+  current directory to the core (the core keeps `/` when none is given), plus a CLI parity case that depends on it.
+  Fix round 1, pending the user's OK.
+- Not verified on Windows: run the suite on a Windows host before the release.
+- Proposals: `formatReport()` (the `-l`/`-lv` text as a function) is useful to the site; decided with the user.
+  `generateFromDisk()`, a `strict` option and a Windows CI job are deferred.
+- Version: per D-43 this ships in `2.0.0`, not `1.2.0`; the changelog lines are adjusted at merge.
+
 ## History

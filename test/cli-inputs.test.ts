@@ -2,7 +2,7 @@ import { chmod, mkdir, mkdtemp, rm, writeFile } from "fs/promises";
 import { tmpdir } from "os";
 import { dirname, join } from "path";
 import { afterEach, describe, expect, test } from "vitest";
-import { collectInputs } from "../src/cliInputs";
+import { collectInputs } from "../src/api/inputs";
 import {
   CliUsageError,
   ParsedArgs,

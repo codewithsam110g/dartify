@@ -7,7 +7,7 @@ import {
   SymbolType,
 } from "@/symbol";
 import * as parser from "@parser/index";
-import { TranspileException } from "@/transpiler";
+import { TranspileException } from "@/errors";
 import { SymbolTable } from "@/symbol/table";
 import { ModuleExportRecord, ModuleExportTable } from "@/symbol/exports";
 import { IRDeclarationUnion } from "@ir/declaration";

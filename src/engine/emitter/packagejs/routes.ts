@@ -1,4 +1,4 @@
-import { basename } from "path";
+import { basename } from "../../../paths";
 import { Symbol } from "@/symbol";
 import { sourceFileOfFQN } from "@/symbol/fqn";
 import { isAmbientModuleId } from "@/symbol/exports";

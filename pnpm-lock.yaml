@@ -33,6 +33,15 @@ importers:
       '@viz-js/viz':
         specifier: ^3.27.0
         version: 3.27.0
+      dart_bindgen_1_1_1:
+        specifier: npm:dart_bindgen@1.1.1
+        version: dart_bindgen@1.1.1
+      esbuild:
+        specifier: 0.25.5
+        version: 0.25.5
+      geojson-typings:
+        specifier: npm:@types/geojson@7946.0.16
+        version: '@types/geojson@7946.0.16'
       h3-js:
         specifier: 4.4.0
         version: 4.4.0
@@ -599,6 +608,9 @@ packages:
   '@types/estree@1.0.10':
     resolution: {integrity: sha512-lTyOMnOcmRBzdCv6/4zUZCrEhV0xrqQiUZBZtVcbmLHBXKLnN8q89v/wKRF/Q0HbwVsqbIG3o5HDoFl9sduM+g==}
 
+  '@types/geojson@7946.0.16':
+    resolution: {integrity: sha512-6C8nqWur3j98U6+lXDfTUWIfgvZU+EumvpHKcYjujKH7woYyLj2sUmff0tRhrqM7BohUw7Pz3ZB1jj2gW9Fvmg==}
+
   '@types/node@24.0.3':
     resolution: {integrity: sha512-R4I/kzCYAdRLzfiCabn9hxWfbuHS573x+r0dJMkkzThEa7pbrcDWK+9zu3e7aBOouf+rQAciqPFMnxwr0aWgKg==}
 
@@ -730,6 +742,11 @@ packages:
   cssstyle@4.6.0:
     resolution: {integrity: sha512-2z+rWdzbbSZv6/rhtvzvqeZQHrBaqgogqt85sqFNbabZOuFbCVFb8kPeEtZjiKkbrm395irpNKiYeFeLiQnFPg==}
     engines: {node: '>=18'}
+
+  dart_bindgen@1.1.1:
+    resolution: {integrity: sha512-DlTelomnea2iYUWDsdKAi2v+Re1UnI+KpygwC2n9U/ycHixZcsTVNDFzYiVHZ7rOuXaebPBMGrXMa4gx1so3xg==}
+    engines: {node: ^22.12.0 || >=24}
+    hasBin: true
 
   data-urls@5.0.0:
     resolution: {integrity: sha512-ZYP5VBHshaDAiVZxjbRVcFJpc+4xGgT0bK3vzy1HLN8jTO975HEbuYzZJcHoQEY5K1a0z8YayJkyVETa08eNTg==}
@@ -1660,6 +1677,8 @@ snapshots:
 
   '@types/estree@1.0.10': {}
 
+  '@types/geojson@7946.0.16': {}
+
   '@types/node@24.0.3':
     dependencies:
       undici-types: 7.8.0
@@ -1780,6 +1799,12 @@ snapshots:
     dependencies:
       '@asamuzakjp/css-color': 3.2.0
       rrweb-cssom: 0.8.0
+
+  dart_bindgen@1.1.1:
+    dependencies:
+      fast-glob: 3.3.3
+      ts-morph: 28.0.0
+      yargs: 18.0.0
 
   data-urls@5.0.0:
     dependencies:

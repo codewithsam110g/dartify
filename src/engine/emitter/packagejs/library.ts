@@ -1,4 +1,4 @@
-import { dirname, relative, basename, sep } from "path";
+import { dirname, relative, basename } from "../../../paths";
 import { DART_BUILT_IN_IDENTIFIERS, DART_RESERVED_WORDS } from "@engine/semantic/keywords";
 import {
   IMPORT_CLOSE,
@@ -390,13 +390,14 @@ function decodeSegment(segment: string): string {
  * escape, and Dart resolves `a:b.dart` and `a\b.dart` as something else.
  */
 const URI_SEGMENT_SAFE = /[A-Za-z0-9\-._~!$&'()*+,;=@]/;
+const UTF8 = new TextEncoder();
 
 function encodeSegment(segment: string): string {
   let encoded = "";
   for (const char of segment) {
     if (URI_SEGMENT_SAFE.test(char)) encoded += char;
     else {
-      for (const byte of Buffer.from(char, "utf8")) {
+      for (const byte of UTF8.encode(char)) {
         encoded += `%${byte.toString(16).toUpperCase().padStart(2, "0")}`;
       }
     }
@@ -410,7 +411,7 @@ function encodeSegment(segment: string): string {
  * It is a URI, not yet a Dart string: directives write it through `dartString`.
  */
 export function siblingUri(fromOutput: string, toOutput: string): string {
-  const path = relative(dirname(fromOutput), toOutput).split(sep).join("/");
+  const path = relative(dirname(fromOutput), toOutput);
   return path.split("/").map(encodeSegment).join("/");
 }
 

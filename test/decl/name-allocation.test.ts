@@ -12,9 +12,10 @@ import { TypeKind } from "../../src/ir/type";
  * (`def_files/synthetic/names/`) and runs them under dart2js.
  */
 
-const dart = async (source: string) => {
+const dart = async (source: string, diagnostics: readonly string[] = []) => {
   const result = await Transpiler.transpileFromString(source, { fileName: "/lib.d.ts" });
-  expect(result.errors).toEqual([]);
+  // Backend diagnostics are errors too (`I-02`): a case that expects some names their codes.
+  expect(result.errors.map((error) => error.code)).toEqual(diagnostics);
   return result.content;
 };
 
@@ -76,7 +77,7 @@ describe("CA-04: Object member names", () => {
   });
 
   test("an augmentation of a platform type still reports the member instead (HD-23)", async () => {
-    const text = await dart("interface String { hashCode: number }");
+    const text = await dart("interface String { hashCode: number }", ["AUGMENTATION_MEMBER_UNSUPPORTED"]);
     expect(text).not.toContain("JS$hashCode");
   });
 });

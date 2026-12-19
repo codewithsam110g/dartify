@@ -8,17 +8,24 @@
 import yargs from "yargs/yargs";
 import { hideBin } from "yargs/helpers";
 import path from "path";
-import { RenderReport, resolvedInputRoot, TranspileException, Transpiler } from "./transpiler";
-import { collectInputs } from "./cliInputs";
+// The one-shot mode uses the two public entries only, like any outside user
+// (D-40); `-w` keeps its internal path (`cliWatch`) until the 1.3.0 session API.
+import { formatReport, generate } from "./api/index";
+import type { LogSink, ReportLine, ReportStage } from "./api/index";
+import {
+  collectInputs,
+  createNodeFileSystem,
+  fromCorePath,
+  toCorePath,
+  writeFiles,
+} from "./api/node";
 import {
   CliOptions,
   CliUsageError,
   ParsedArgs,
   resolveCliOptions,
 } from "./cliOptions";
-import { reportGenerationFailures, reportRun } from "./reporting/run";
 import { displayPath, isInside } from "./reporting/path";
-import type { GenerationDiagnostic } from "./engine/phase/symbolGeneration";
 // Named import so the bundler keeps only `version`, not scripts/devDependencies.
 import { version } from "../package.json";
 
@@ -194,9 +201,9 @@ async function main(args: ParsedArgs): Promise<number> {
 
     if (options.basePath) {
       const root = path.resolve(options.basePath);
-      const outside = files.filter((file) => !isInside(root, file));
+      const outside = files.filter((file) => !isInside(root, fromCorePath(file)));
       for (const file of outside) {
-        console.error(`Error: input ${displayPath(file)} lies outside --base-path ${options.basePath}`);
+        console.error(`Error: input ${displayPath(fromCorePath(file))} lies outside --base-path ${options.basePath}`);
       }
       if (outside.length > 0) return 1;
     }
@@ -204,7 +211,7 @@ async function main(args: ParsedArgs): Promise<number> {
     if (logsEnabled || options.dryRun) {
       console.log("\nFiles to process:");
       files.forEach((file, i) => {
-        console.log(`  ${i + 1}. ${displayPath(file)}`);
+        console.log(`  ${i + 1}. ${displayPath(fromCorePath(file))}`);
       });
     }
 
@@ -214,7 +221,8 @@ async function main(args: ParsedArgs): Promise<number> {
     }
 
     if (options.watch) {
-      await watchFiles(files, options);
+      const { runWatch } = await import("./cliWatch");
+      await runWatch(files.map((file) => fromCorePath(file)), options);
       return 0;
     }
 
@@ -228,50 +236,76 @@ async function main(args: ParsedArgs): Promise<number> {
   }
 }
 
-function failGeneration(failures: readonly GenerationDiagnostic[], outcome: string): number {
-  reportGenerationFailures(failures);
-  console.error(`Error: generation failed with ${failures.length} error(s); ${outcome}`);
-  return 1;
+/** Prints report lines on the stream each belongs to. */
+function print(lines: readonly ReportLine[], ...stages: ReportStage[]): void {
+  for (const { text, level, stage } of lines) {
+    if (!stages.includes(stage)) continue;
+    if (level === "info") console.log(text);
+    else if (level === "warn") console.warn(text);
+    else console.error(text);
+  }
 }
+
+/** `-l`: what the pipeline logs goes to the console, errors to standard error. */
+const logToConsole: LogSink = (line, level) => (level === "error" ? console.error(line) : console.log(line));
 
 async function processFiles(files: string[], options: CliOptions): Promise<number> {
   console.log(
     `Processing ${files.length} files to ${options.toStdout ? "stdout" : (options.output ?? DEFAULT_OUTPUT)}`,
   );
+  const logsEnabled = options.enableLogs || options.verbose;
+  const outDir = options.output || DEFAULT_OUTPUT;
 
-  const transpiler = new Transpiler({
-    files,
-    outDir: options.output,
-    debug: options.enableLogs || options.verbose,
-    tsConfigFilePath: options.tsconfig
-      ? path.resolve(process.cwd(), options.tsconfig)
-      : undefined,
+  const result = await generate({
+    fileSystem: createNodeFileSystem(),
+    inputs: files,
     ...(options.jsRoot ? { jsRoot: options.jsRoot } : {}),
     target: options.target,
-    ...(options.basePath ? { inputRoot: options.basePath } : {}),
+    ...(options.basePath ? { basePath: toCorePath(path.resolve(options.basePath)) } : {}),
+    ...(options.tsconfig ? { tsconfig: toCorePath(path.resolve(process.cwd(), options.tsconfig)) } : {}),
+    // The `analysis` lines of the report, as the run goes: with `-l` on a large
+    // corpus they are the progress. `formatReport` words them too (the same
+    // functions), and a test pins that the two are the same lines.
+    ...(logsEnabled ? { log: logToConsole } : {}),
   });
 
-  let report: RenderReport;
-  if (options.toStdout) {
-    report = await transpiler.render();
-    if (report.analysis.generation.length > 0) {
-      return failGeneration(report.analysis.generation, "no output was produced");
-    }
-  } else {
-    try {
-      report = await transpiler.transpile();
-    } catch (error) {
-      if (error instanceof TranspileException && error.code === "GENERATION_FAILED" && error.diagnostics) {
-        return failGeneration(error.diagnostics, "nothing was written");
-      }
-      throw error;
-    }
+  // The rest of what -l and -lv print, from the one formatter the library exports.
+  const report = formatReport(result, {
+    logs: logsEnabled,
+    verbose: options.verbose,
+    // Libraries are named under the directory they would be written to.
+    outputPath: (file) => path.join(outDir, ...file.path.split("/")),
+    displayPath: (file) => displayPath(fromCorePath(file)),
+  });
+
+  if (!result.ok) {
+    print(report, "summary");
+    const failures = result.diagnostics.filter((diagnostic) => diagnostic.severity === "error").length;
+    console.error(
+      `Error: generation failed with ${failures} error(s); ${options.toStdout ? "no output was produced" : "nothing was written"}`,
+    );
+    return 1;
   }
 
-  reportRun(report, { verbose: options.verbose });
+  print(report, "emission");
+
+  if (!options.toStdout) {
+    const byPath = new Map(result.files.map((file) => [file.path, file]));
+    await writeFiles(result.files, outDir, {
+      onWrite: logsEnabled
+        ? (file, target) => {
+            const written = byPath.get(file.path)!;
+            console.log(`  📝 ${fromCorePath(written.source ?? written.path)} → ${target} (${written.symbolCount} symbols)`);
+          }
+        : undefined,
+    });
+    if (logsEnabled) console.log(`\n✅ Emitted ${result.files.length} Dart file(s) to ${outDir}`);
+  }
+
+  print(report, "summary");
 
   if (options.toStdout) {
-    const libraries = [...report.files.values()];
+    const libraries = result.files;
     if (libraries.length > 1) {
       console.error(
         `Error: the input produced ${libraries.length} Dart libraries; printing to stdout needs exactly one. Pass --destination <dir> (or -o) to write them.`,
@@ -285,81 +319,6 @@ async function processFiles(files: string[], options: CliOptions): Promise<numbe
     }
   }
   return 0;
-}
-
-/**
- * Watch mode: one incremental `WatchSession`, rebuilt on every change under
- * the inputs' common directory. Changes are debounced so an editor's save
- * burst becomes one rebuild.
- */
-async function watchFiles(files: string[], options: CliOptions): Promise<void> {
-  const { WatchSession } = await import("./watch");
-  const { watch } = await import("fs");
-  const session = new WatchSession({
-    files,
-    outDir: options.output,
-    tsConfigFilePath: options.tsconfig ? path.resolve(process.cwd(), options.tsconfig) : undefined,
-    ...(options.jsRoot ? { jsRoot: options.jsRoot } : {}),
-    target: options.target,
-    ...(options.basePath ? { inputRoot: options.basePath } : {}),
-  });
-  const report = (label: string, build: Awaited<ReturnType<typeof session.build>>) => {
-    // The same report a one-shot run prints, on the first build and on every rebuild.
-    reportRun(build, { verbose: options.verbose });
-    const failures = build.analysis.generation.length;
-    const status = failures > 0 ? `⚠️  ${failures} generation error(s); nothing written` : `wrote ${build.written.length}`;
-    console.log(
-      `${label}: ${build.files.size} libraries, rebuilt ${build.rebuilt.length} source file(s), ${status} — ${build.timings.total} ms`,
-    );
-  };
-  report("Initial build", await session.build());
-  // Warm the incremental path (statement replay, partial link and render) so
-  // the first real edit is as fast as later ones; outputs are unchanged.
-  await session.build([files[0]]);
-
-  // The inputs' common directory, compared segment by segment: `types` and
-  // `types2` share their parent, not `types` (CA-15).
-  const root = resolvedInputRoot(files);
-  const pending = new Set<string>();
-  let timer: NodeJS.Timeout | undefined;
-  let running = Promise.resolve();
-  const flush = () => {
-    const changed = [...pending];
-    pending.clear();
-    running = running.then(async () => {
-      try {
-        report(`Rebuilt (${changed.map((file) => path.relative(process.cwd(), file)).join(", ")})`, await session.build(changed));
-        watchImports();
-      } catch (error) {
-        console.error("Rebuild failed:", error instanceof Error ? error.message : error);
-      }
-    });
-  };
-  const changedUnder = (directory: string) => (_: unknown, fileName: string | Buffer | null) => {
-    // `.ts`, `.mts` and `.cts`: declaration inputs and the files they import.
-    if (!fileName || !/\.[cm]?ts$/.test(fileName.toString())) return;
-    pending.add(path.resolve(directory, fileName.toString()));
-    clearTimeout(timer);
-    timer = setTimeout(flush, 25);
-  };
-  watch(root, { recursive: true }, changedUnder(root));
-  // A file the program imports from outside the inputs' directory (not from
-  // `node_modules`) is watched through its own directory (RS-25).
-  const outside = new Map<string, ReturnType<typeof watch>>();
-  const watchImports = () => {
-    for (const file of session.sourceFiles()) {
-      const directory = path.dirname(path.resolve(file));
-      if (isInside(root, directory) || outside.has(directory)) continue;
-      try {
-        outside.set(directory, watch(directory, changedUnder(directory)));
-      } catch {
-        // A directory that vanished: the next build no longer reads from it.
-      }
-    }
-  };
-  watchImports();
-  console.log(`Watching ${path.relative(process.cwd(), root) || "."} for changes (Ctrl+C to stop)`);
-  await new Promise(() => undefined);
 }
 
 main(argv).then(

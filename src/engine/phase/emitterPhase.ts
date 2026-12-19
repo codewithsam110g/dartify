@@ -6,12 +6,11 @@
  * (v1); the phase itself is target-agnostic.
  */
 
-import { writeFile, mkdir } from "fs/promises";
-import { dirname, extname, join, relative } from "path";
+import { extname, join, relative } from "@/paths";
 import { Symbol } from "@/symbol";
 import { ResolvedModuleExport } from "@/symbol/exports";
 import { sourceFileOfFQN } from "@/symbol/fqn";
-import { TranspileException } from "@/transpiler";
+import { TranspileException } from "@/errors";
 import { isDeclarationFileName, stripDeclarationSuffix } from "@/resolution/declarationFile";
 import {
   Backend,
@@ -49,7 +48,6 @@ export function renderAllFiles(
   program: LinkedProgram,
   outDir: string,
   inputRoot: string,
-  debug = false,
   backend: Backend = createPackageJsBackend(),
   session?: RenderSession,
 ): Map<string, RenderedFile> {
@@ -151,9 +149,6 @@ export function renderAllFiles(
       ),
       diagnostics: library.diagnostics,
     });
-    if (debug && library.diagnostics.length > 0) {
-      console.log(`  ⚠️  ${outputPath}: ${library.diagnostics.length} backend diagnostic(s)`);
-    }
   }
   const support = libraries.get(SUPPORT_LIBRARY);
   if (support && supportPath) {
@@ -166,25 +161,6 @@ export function renderAllFiles(
     });
   }
   return rendered;
-}
-
-/**
- * Writes rendered files to disk. The impure half of the emission phase.
- */
-export async function writeAllFiles(
-  files: Map<string, RenderedFile>,
-  debug: boolean,
-): Promise<void> {
-  for (const [outputPath, file] of files) {
-    await mkdir(dirname(outputPath), { recursive: true });
-    await writeFile(outputPath, file.content, "utf-8");
-
-    if (debug) {
-      console.log(
-        `  📝 ${file.sourceFile} → ${outputPath} (${file.symbolCount} symbols)`,
-      );
-    }
-  }
 }
 
 /**

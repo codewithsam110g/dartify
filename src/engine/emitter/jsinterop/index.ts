@@ -1,4 +1,4 @@
-import { basename } from "path";
+import { basename } from "../../../paths";
 import { Symbol, SymbolFacet } from "@/symbol";
 import { sourceFileOfFQN } from "@/symbol/fqn";
 import { IRDeclKind } from "@ir/declaration";

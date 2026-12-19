@@ -1,4 +1,4 @@
-import { basename, extname } from "path";
+import { basename, extname } from "../../../paths";
 import { Symbol, SymbolFacet } from "@/symbol";
 import { isDeclarationFileName, stripDeclarationSuffix } from "@/resolution/declarationFile";
 import { IRDeclKind } from "@ir/declaration";

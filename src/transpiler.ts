@@ -4,82 +4,30 @@
  * https://www.apache.org/licenses/LICENSE-2.0
  */
 
-import * as ts from "ts-morph";
-import { resolve, dirname, join, parse as parsePath } from "path";
-import {
-  generateSymbols,
-  GenerationDiagnostic,
-  NamespaceExports,
-  syntacticDiagnosticsOf,
-} from "./engine/phase/symbolGeneration";
-import {
-  runLinker,
-  LinkedProgram,
-  LinkReport,
-} from "./engine/phase/linkerPhase";
-import { SymbolTable } from "./symbol/table";
+/**
+ * The internal, Node-bound facade over the pipeline (D-40, refining D-19): the
+ * seams the tests, the watch session and the instruments (`tools/`) use, over
+ * native paths and the disk. The public API is `src/api/`; this class is not
+ * part of it, and the CLI's one-shot mode no longer uses it.
+ */
+import fg from "fast-glob";
+import { mkdir, writeFile } from "fs/promises";
+import { dirname, join, resolve } from "path";
+import { dirname as coreDirname, resolve as coreResolve } from "./paths";
+import { createMemoryFileSystem } from "./api/memory";
+import { createNodeFileSystem, toCorePath } from "./api/node";
+import { runGeneration } from "./api/generate";
+import { DartBindgenError, TranspileException } from "./errors";
+import { AnalysisReport, analyzeRun, ProgramReport } from "./engine/phase/analysis";
+import { LinkedProgram } from "./engine/phase/linkerPhase";
 import { createBackend, OutputTarget } from "./engine/emitter/targets";
-import { ModuleExportTable } from "./symbol/exports";
-import {
-  renderAllFiles,
-  writeAllFiles,
-  RenderedFile,
-} from "./engine/phase/emitterPhase";
-import { isStdlibFile } from "./resolution/stdlib";
-import {
-  ModuleFallbackResolution,
-  ModuleResolutionIssue,
-  ResolutionReport,
-} from "./resolution/types";
-import {
-  createDeclarationResolutionHost,
-  DeclarationResolutionHost,
-  ModuleFallbackAmbiguity,
-} from "./resolution/moduleHost";
+import { renderAllFiles, RenderedFile } from "./engine/phase/emitterPhase";
+import { ResolutionRun, resolvedInputRoot } from "./resolution/run";
+import type { Diagnostic, LogSink } from "./api/types";
 
-export class TranspileException extends Error {
-  public readonly code: string;
-  public readonly file?: string;
-  public readonly line?: number;
-  public readonly column?: number;
-  /** Every failure behind a `GENERATION_FAILED`, not only the first the message names. */
-  public readonly diagnostics?: readonly GenerationDiagnostic[];
-
-  constructor(
-    message: string,
-    code: string = "TRANSPILE_ERROR",
-    file?: string,
-    line?: number,
-    column?: number,
-    diagnostics?: readonly GenerationDiagnostic[],
-  ) {
-    super(message);
-    this.name = "TranspileException";
-    this.code = code;
-    this.file = file;
-    this.line = line;
-    this.column = column;
-    this.diagnostics = diagnostics;
-    if (Error.captureStackTrace) {
-      Error.captureStackTrace(this, TranspileException);
-    }
-  }
-
-  public toString(): string {
-    let result = `${this.name}: ${this.message}`;
-    if (this.file) {
-      result += ` (${this.file}`;
-      if (this.line !== undefined) {
-        result += `:${this.line}`;
-        if (this.column !== undefined) {
-          result += `:${this.column}`;
-        }
-      }
-      result += ")";
-    }
-    return result;
-  }
-}
+export { TranspileException };
+export { ResolutionRun, resolvedInputRoot };
+export type { AnalysisReport, ProgramReport };
 
 export interface TranspilerOptions {
   files: string[];
@@ -110,24 +58,14 @@ export interface TranspileFromStringResult {
   /** The generated Dart source */
   content: string;
   /**
-   * Syntax errors in the input, statement-generation diagnostics, plus
-   * anything thrown during emission.
+   * Syntax errors in the input, statement-generation diagnostics and every
+   * backend diagnostic (`I-02`), plus anything thrown during emission.
    */
   errors: TranspileException[];
+  /** Every diagnostic of the run, as `generate()` returns them (`errors` is the subset above). */
+  diagnostics: Diagnostic[];
   /** The owned linked program the content was rendered from, when linking ran. */
   program?: LinkedProgram;
-}
-
-export interface AnalysisReport {
-  resolution: ResolutionReport;
-  /** Statements symbol generation could not process (`R-13`). */
-  generation: GenerationDiagnostic[];
-  link: LinkReport;
-}
-
-export interface ProgramReport {
-  analysis: AnalysisReport;
-  program: LinkedProgram;
 }
 
 export interface RenderReport {
@@ -138,6 +76,21 @@ export interface RenderReport {
 export interface TranspileReport extends RenderReport {
   writtenFiles: string[];
 }
+
+/**
+ * The files named by `entries`: paths or glob patterns, relative to the
+ * current directory. Test and watch inputs are written as patterns; the CLI
+ * expands its own with `collectInputs` and passes files.
+ */
+export function expandInputs(entries: readonly string[]): string[] {
+  return fg
+    .sync([...entries], { absolute: true, onlyFiles: true, followSymbolicLinks: true })
+    .map((file) => toCorePath(resolve(file)))
+    .sort();
+}
+
+/** What `-l` prints, to the console: the only place the pipeline's log lines reach it. */
+const consoleSink: LogSink = (line, level) => (level === "error" ? console.error(line) : console.log(line));
 
 /**
  * Immutable options plus entry points. Holds no compiler state: every call to
@@ -191,56 +144,15 @@ export class Transpiler {
   public async analyzeProgram(): Promise<ProgramReport> {
     return this.guard(async () => {
       this.validateFiles();
-      const run = new ResolutionRun(this.files, this.tsConfigFilePath);
-      run.resolveAndCategorize();
-      const resolution = run.buildResolutionReport();
-
-      if (this.debug) {
-        run.printResolutionSummary();
-        run.printResolutionDetails(resolution);
-      }
-
-      // Phase 1: Symbol generation into run-owned state.
-      const symbolTable = new SymbolTable();
-      const namespaceExports: NamespaceExports = new Map();
-      const moduleExports: ModuleExportTable = new Map();
-      const generation: GenerationDiagnostic[] = [];
-      for (const [filePath, sourceFile] of [
-        ...run.inputFiles,
-        ...run.packageDepFiles,
-      ]) {
-        generation.push(
-          ...syntacticDiagnosticsOf(sourceFile),
-          ...(await generateSymbols(
-            filePath,
-            sourceFile,
-            symbolTable,
-            namespaceExports,
-            moduleExports,
-          )),
-        );
-      }
-
-      // Phase 2: semantic normalization followed by reference linking.
-      const program = await runLinker(
-        symbolTable,
-        namespaceExports,
-        moduleExports,
-        [...run.inputFiles.keys()].sort(),
-        [...run.inputFiles.keys(), ...run.packageDepFiles.keys()],
-      );
-      if (this.debug) {
-        printGenerationDiagnostics(generation);
-        printLinkSummary(program.report);
-      }
-      return {
-        analysis: {
-          resolution,
-          generation,
-          link: program.report,
+      const run = new ResolutionRun(
+        this.files.map((file) => toCorePath(resolve(file))),
+        {
+          fileSystem: createNodeFileSystem(),
+          expandInputs,
+          ...(this.tsConfigFilePath ? { tsConfigFilePath: toCorePath(resolve(this.tsConfigFilePath)) } : {}),
         },
-        program,
-      };
+      );
+      return analyzeRun(run, this.debug ? consoleSink : undefined);
     });
   }
 
@@ -253,16 +165,22 @@ export class Transpiler {
    */
   public async render(): Promise<RenderReport> {
     const { analysis, program } = await this.analyzeProgram();
-    const inputRoot = this.inputRoot ?? resolvedInputRoot(analysis.resolution.inputFiles);
-    const files = await this.guard(() =>
-      renderAllFiles(
-        program,
-        this.resolvedOutDir(),
-        inputRoot,
-        this.debug,
-        createBackend({ jsRoot: this.jsRoot, target: this.target }),
-      ),
+    const inputRoot = this.inputRoot
+      ? toCorePath(this.inputRoot)
+      : resolvedInputRoot(analysis.resolution.inputFiles);
+    const rendered = await this.guard(() =>
+      renderAllFiles(program, "", inputRoot, createBackend({ jsRoot: this.jsRoot, target: this.target })),
     );
+    // The pipeline names outputs relative to the output directory; this
+    // facade names them under it, as the CLI always did.
+    const files = new Map<string, RenderedFile>();
+    for (const [relativePath, file] of rendered) {
+      const outputPath = join(this.resolvedOutDir(), ...relativePath.split("/"));
+      files.set(outputPath, { ...file, outputPath });
+      if (this.debug && file.diagnostics.length > 0) {
+        console.log(`  ⚠️  ${outputPath}: ${file.diagnostics.length} backend diagnostic(s)`);
+      }
+    }
     return { analysis, files };
   }
 
@@ -309,7 +227,7 @@ export class Transpiler {
     try {
       return await fn();
     } catch (error) {
-      if (error instanceof TranspileException) {
+      if (error instanceof DartBindgenError) {
         throw error;
       }
       throw new TranspileException(
@@ -323,91 +241,46 @@ export class Transpiler {
    * Transpiles a single in-memory `.d.ts` source to Dart, touching no
    * filesystem in either direction.
    *
-   * Runs the same three phases as `transpile()` over one virtual source file.
-   * Intended for tests and for embedding; multi-file features (cross-file
-   * imports, augmentation across files) are by definition out of scope here,
-   * since there is only one file.
+   * A wrapper over the public `generate()`: the same pipeline over a memory
+   * file system holding one file, so it is configured and resolves exactly as
+   * a run on disk. Intended for tests and for embedding; multi-file features
+   * (cross-file imports, augmentation across files) are by definition out of
+   * scope here, since there is only one file. The recovered program of a file
+   * with syntax errors is still rendered, and its errors are listed.
    */
   public static async transpileFromString(
     source: string,
     options: TranspileFromStringOptions = {},
   ): Promise<TranspileFromStringResult> {
     const fileName = options.fileName ?? "virtual.d.ts";
-    const debug = options.debug ?? false;
     const errors: TranspileException[] = [];
-
-    const project = new ts.Project({
-      useInMemoryFileSystem: true,
-      compilerOptions: {
-        target: ts.ts.ScriptTarget.ES2020,
-        module: ts.ts.ModuleKind.ESNext,
-        types: [],
-        skipLibCheck: true,
-        noEmit: true,
-      },
-    });
-
-    const sourceFile = project.createSourceFile(fileName, source, {
-      overwrite: true,
-    });
-    const filePath = String(sourceFile.getFilePath());
-
-    // Surface syntax errors rather than silently producing empty output.
-    for (const diagnostic of sourceFile.getPreEmitDiagnostics()) {
-      const start = diagnostic.getStart();
-      const lineAndCol =
-        start !== undefined
-          ? sourceFile.getLineAndColumnAtPos(start)
-          : undefined;
-      errors.push(
-        new TranspileException(
-          ts.ts.flattenDiagnosticMessageText(
-            diagnostic.getMessageText() as any,
-            "\n",
-          ),
-          `TS${diagnostic.getCode()}`,
-          fileName,
-          lineAndCol?.line,
-          lineAndCol?.column,
-        ),
-      );
-    }
-
+    let diagnostics: Diagnostic[] = [];
     let content = "";
     let program: LinkedProgram | undefined;
     try {
-      const symbolTable = new SymbolTable();
-      const namespaceExports: NamespaceExports = new Map();
-      const moduleExports: ModuleExportTable = new Map();
-      const generation = await generateSymbols(
-        filePath,
-        sourceFile,
-        symbolTable,
-        namespaceExports,
-        moduleExports,
+      const fileSystem = createMemoryFileSystem({ [fileName]: source });
+      const path = coreResolve(fileName);
+      const generation = await runGeneration(
+        {
+          fileSystem,
+          inputs: [path],
+          basePath: coreDirname(path),
+          ...(options.target ? { target: options.target } : {}),
+        },
+        { renderOnFailure: true, anyInputExtension: true },
       );
-      for (const diagnostic of generation) {
+      diagnostics = [...generation.result.diagnostics];
+      for (const diagnostic of generation.result.diagnostics) {
+        // Syntax and statement failures, then what the backend left out or
+        // could not emit (`I-02`); link and resolution findings are reports.
+        if (diagnostic.phase !== "syntax" && diagnostic.phase !== "symbols" && diagnostic.phase !== "emit") continue;
         errors.push(
-          new TranspileException(
-            diagnostic.message,
-            diagnostic.code,
-            fileName,
-            diagnostic.line,
-            diagnostic.column,
-          ),
+          new TranspileException(diagnostic.message, diagnostic.code, fileName, diagnostic.line, diagnostic.column),
         );
       }
-      program = await runLinker(
-        symbolTable,
-        namespaceExports,
-        moduleExports,
-        [filePath],
-        [filePath],
-      );
-
-      const rendered = renderAllFiles(program, ".", dirname(filePath), debug, createBackend({ target: options.target }));
+      program = generation.program;
       // Exactly one input file, so at most one rendered output.
-      content = rendered.values().next().value?.content ?? "";
+      content = generation.rendered?.values().next().value?.content ?? "";
     } catch (error) {
       errors.push(
         error instanceof TranspileException
@@ -420,7 +293,7 @@ export class Transpiler {
       );
     }
 
-    return { content, errors, ...(program ? { program } : {}) };
+    return { content, errors, diagnostics, ...(program ? { program } : {}) };
   }
 
   private validateFiles(): void {
@@ -436,442 +309,21 @@ export class Transpiler {
   }
 }
 
-function printGenerationDiagnostics(
-  diagnostics: readonly GenerationDiagnostic[],
-): void {
-  if (diagnostics.length === 0) return;
-  console.error(
-    `\n⚠️  Symbol generation: ${diagnostics.length} statement(s) failed`,
-  );
-  for (const diagnostic of diagnostics) {
-    const at =
-      diagnostic.line !== undefined ? `:${diagnostic.line}` : "";
-    console.error(
-      `  [${diagnostic.code}] ${diagnostic.file}${at} — ${diagnostic.message}`,
-    );
-  }
-}
-
-function printLinkSummary(report: LinkReport): void {
-  console.log(
-    `\n  ✅ Graph Verification Complete: ${report.valid} valid, ${report.broken} broken.`,
-  );
-  if (report.diagnostics.length > 0) {
-    console.log(
-      `  ⚠️  ${report.diagnostics.length} checker fallback diagnostic(s).`,
-    );
-  }
-}
-
 /**
- * Root that output paths are made relative to.
- *
- * Uses the longest common ancestor of all resolved input files so sibling
- * source trees remain distinct under the output directory (`R-03`).
+ * Writes rendered files to disk. The impure half of the emission phase.
  */
-export function resolvedInputRoot(inputFiles: readonly string[]): string {
-  const directories = inputFiles.map((file) => resolve(dirname(file)));
-  if (directories.length === 0) return ".";
+export async function writeAllFiles(
+  files: Map<string, RenderedFile>,
+  debug: boolean,
+): Promise<void> {
+  for (const [outputPath, file] of files) {
+    await mkdir(dirname(outputPath), { recursive: true });
+    await writeFile(outputPath, file.content, "utf-8");
 
-  const roots = new Set(directories.map((directory) => parsePath(directory).root));
-  if (roots.size !== 1) {
-    throw new TranspileException(
-      "Input files do not share a filesystem root",
-      "NO_COMMON_INPUT_ROOT",
-    );
-  }
-
-  const root = [...roots][0];
-  const parts = directories.map((directory) =>
-    directory
-      .substring(root.length)
-      .split(/[\\/]/)
-      .filter(Boolean),
-  );
-  const common: string[] = [];
-  for (let index = 0; index < Math.min(...parts.map((value) => value.length)); index++) {
-    const segment = parts[0][index];
-    if (parts.every((value) => value[index] === segment)) common.push(segment);
-    else break;
-  }
-  return join(root, ...common);
-}
-
-/**
- * Normalize a file path to use forward slashes (POSIX style).
- * ts-morph always uses forward slashes internally, but Windows
- * path.resolve() returns backslashes.
- */
-function toForwardSlash(p: string): string {
-  return p.split("\\").join("/");
-}
-
-/**
- * Module resolution state for exactly one analysis run: the project, the
- * categorized file maps and the fallback records the resolution host emits.
- * Constructed per call and discarded with it.
- */
-export class ResolutionRun {
-  public readonly project: ts.Project;
-  public readonly inputFiles = new Map<string, ts.SourceFile>();
-  public readonly packageDepFiles = new Map<string, ts.SourceFile>();
-  /**
-   * Host library files are recorded by name only: dartify never parses them,
-   * so materializing ts-morph wrappers for ~50 lib files was waste (`R-05`).
-   */
-  public readonly stdlibFiles = new Set<string>();
-  private readonly moduleFallbacks: ModuleFallbackResolution[] = [];
-  private resolutionHost: DeclarationResolutionHost | undefined;
-  private readonly moduleFallbackAmbiguities: ModuleFallbackAmbiguity[] = [];
-
-  constructor(
-    private readonly files: readonly string[],
-    tsConfigFilePath: string | undefined,
-  ) {
-    if (tsConfigFilePath) {
-      this.project = new ts.Project({
-        tsConfigFilePath,
-        skipAddingFilesFromTsConfig: true,
-        compilerOptions: {
-          types: [],
-        },
-      });
-    } else {
-      this.project = new ts.Project({
-        compilerOptions: {
-          target: ts.ts.ScriptTarget.ES2020,
-          module: ts.ts.ModuleKind.ESNext,
-          moduleResolution: ts.ts.ModuleResolutionKind.Bundler,
-          types: [],
-          skipLibCheck: true,
-          noEmit: true,
-        },
-        resolutionHost: (this.resolutionHost = createDeclarationResolutionHost(
-          files.map((file) => toForwardSlash(resolve(file))),
-          {
-            resolved: (fallback) => this.moduleFallbacks.push(fallback),
-            ambiguous: (ambiguity) =>
-              this.moduleFallbackAmbiguities.push(ambiguity),
-          },
-        )),
-      });
-    }
-  }
-
-  /**
-   * Forgets every module lookup, found or not, so the next resolution looks
-   * at the file system again: a watch session calls it when files were
-   * created or deleted (DAR-016).
-   */
-  public invalidateResolutions(): void {
-    this.resolutionHost?.invalidate();
-  }
-
-  /**
-   * Add input files to the project, resolve all transitive dependencies,
-   * and categorize every resolved file into input / packageDep / stdlib.
-   */
-  /**
-   * Removes project files no input reaches through imports, re-exports,
-   * module augmentations or reference directives, using the compiler's own
-   * resolution. Returns whether anything was removed.
-   */
-  private pruneUnreachable(inputs: readonly ts.SourceFile[]): boolean {
-    // Resolution lookups the compiler exposes at runtime but omits from its
-    // public typings; they answer with the program's own resolution results.
-    const program = this.project.getProgram().compilerObject as ts.ts.Program & {
-      getResolvedModuleFromModuleSpecifier(
-        specifier: ts.ts.StringLiteralLike,
-        sourceFile: ts.ts.SourceFile,
-      ): { resolvedModule?: { resolvedFileName: string } } | undefined;
-      getSourceFileFromReference(
-        sourceFile: ts.ts.SourceFile,
-        reference: ts.ts.FileReference,
-      ): ts.ts.SourceFile | undefined;
-      getResolvedTypeReferenceDirectiveFromTypeReferenceDirective(
-        reference: ts.ts.FileReference,
-        sourceFile: ts.ts.SourceFile,
-      ): { resolvedTypeReferenceDirective?: { resolvedFileName?: string } } | undefined;
-    };
-    const reachable = new Set<string>();
-    const queue = inputs.map((input) => String(input.getFilePath()));
-    while (queue.length > 0) {
-      const fileName = queue.pop()!;
-      if (reachable.has(fileName)) continue;
-      reachable.add(fileName);
-      const sourceFile = program.getSourceFile(fileName);
-      if (!sourceFile) continue;
-      const compiled = sourceFile as ts.ts.SourceFile & {
-        imports?: readonly ts.ts.Node[];
-        moduleAugmentations?: readonly ts.ts.Node[];
-      };
-      for (const specifier of [...(compiled.imports ?? []), ...(compiled.moduleAugmentations ?? [])]) {
-        if (!ts.ts.isStringLiteralLike(specifier)) continue;
-        const target = program.getResolvedModuleFromModuleSpecifier(specifier, sourceFile)
-          ?.resolvedModule?.resolvedFileName;
-        if (target) queue.push(target);
-      }
-      for (const reference of sourceFile.referencedFiles) {
-        const target = program.getSourceFileFromReference(sourceFile, reference)?.fileName;
-        if (target) queue.push(target);
-      }
-      for (const reference of sourceFile.typeReferenceDirectives) {
-        const target = program.getResolvedTypeReferenceDirectiveFromTypeReferenceDirective(
-          reference,
-          sourceFile,
-        )?.resolvedTypeReferenceDirective?.resolvedFileName;
-        if (target) queue.push(target);
-      }
-    }
-    let removed = false;
-    for (const sourceFile of this.project.getSourceFiles()) {
-      if (reachable.has(String(sourceFile.getFilePath()))) continue;
-      this.project.removeSourceFile(sourceFile);
-      removed = true;
-    }
-    return removed;
-  }
-
-  /**
-   * Re-entrant: a watch session calls it again after refreshing changed files,
-   * and the project's program is rebuilt incrementally.
-   */
-  public resolveAndCategorize(): void {
-    this.inputFiles.clear();
-    this.packageDepFiles.clear();
-    this.stdlibFiles.clear();
-    const addedSourceFiles = this.project.addSourceFilesAtPaths(this.files);
-    this.project.resolveSourceFileDependencies();
-    // A long-lived project (watch mode) keeps every file it ever loaded as a
-    // root; drop the ones the inputs no longer reach, so the program is the
-    // one a cold compilation would build. A no-op on a fresh project.
-    if (this.pruneUnreachable(addedSourceFiles)) this.project.resolveSourceFileDependencies();
-
-    // project.getSourceFiles() only returns explicitly added files.
-    // The TS program's getSourceFiles() returns ALL resolved files including
-    // @types/ packages resolved via /// <reference types> and import statements.
-    const allProgramFiles = this.project
-      .getProgram()
-      .compilerObject.getSourceFiles()
-      .slice()
-      .sort((a, b) => a.fileName.localeCompare(b.fileName));
-    const inputSet = new Set(
-      addedSourceFiles.map((sourceFile) =>
-        toForwardSlash(sourceFile.getFilePath()),
-      ),
-    );
-
-    for (const sf of allProgramFiles) {
-      const fileName = toForwardSlash(sf.fileName);
-      if (!inputSet.has(fileName) && isStdlibFile(fileName)) {
-        this.stdlibFiles.add(fileName);
-        continue;
-      }
-      const morphSf =
-        this.project.getSourceFile(sf.fileName) ??
-        this.project.addSourceFileAtPath(sf.fileName);
-      if (inputSet.has(fileName)) {
-        this.inputFiles.set(fileName, morphSf);
-      } else {
-        this.packageDepFiles.set(fileName, morphSf);
-      }
-    }
-  }
-
-  /**
-   * Print a categorized summary of all resolved source files.
-   */
-  public printResolutionSummary(): void {
-    const total =
-      this.inputFiles.size + this.packageDepFiles.size + this.stdlibFiles.size;
-
-    console.log(`\n========================================`);
-    console.log(`  Source Path Resolution Summary`);
-    console.log(`========================================`);
-    console.log(`  Input files (from CLI):     ${this.files.length}`);
-    console.log(`  Total resolved files:       ${total}`);
-    console.log(`  ── Categorized ──`);
-    console.log(`  📥 Input files:             ${this.inputFiles.size}`);
-    console.log(`  📦 Package dependencies:    ${this.packageDepFiles.size}`);
-    console.log(`  📚 Stdlib / Node builtins:  ${this.stdlibFiles.size}`);
-    console.log(`========================================\n`);
-
-    console.log(`📥 Input file paths (${this.inputFiles.size}):`);
-    [...this.inputFiles.keys()].forEach((f, i) => {
-      console.log(`  ${i + 1}. ${f}`);
-    });
-
-    if (this.packageDepFiles.size > 0) {
-      console.log(`\n📦 Package Dependencies (${this.packageDepFiles.size}):`);
-      [...this.packageDepFiles.keys()].forEach((f, i) => {
-        console.log(`  ${i + 1}. ${f}`);
-      });
-    }
-
-    if (this.stdlibFiles.size > 0) {
-      console.log(`\n📚 Stdlib / Node.js Builtins (${this.stdlibFiles.size}):`);
-      [...this.stdlibFiles.keys()].forEach((f, i) => {
-        console.log(`  ${i + 1}. ${f}`);
-      });
-    }
-
-    const delta = total - this.files.length;
-    console.log(`\nDelta: ${delta} additional files resolved via dependencies`);
-  }
-
-  private readonly issueCache = new Map<string, ModuleResolutionIssue[]>();
-
-  /**
-   * Scan source files for unresolved references. Files in `reuse` (unchanged
-   * since the last scan, in a watch session) keep their cached issues.
-   */
-  private detectUnresolvedDeps(reuse?: ReadonlySet<string>): ModuleResolutionIssue[] {
-    const allResolvedPaths = new Set([
-      ...this.inputFiles.keys(),
-      ...this.packageDepFiles.keys(),
-      ...this.stdlibFiles.keys(),
-    ]);
-
-    // Only package paths can satisfy a `/// <reference types>`; computed once
-    // and only when a file has such a directive (it was an O(files × refs)
-    // scan over every resolved path, 270 ms on three.js).
-    let packagePaths: string[] | undefined;
-    const resolvedPackagePaths = () =>
-      (packagePaths ??= [...allResolvedPaths].filter((path) => path.includes("node_modules/")));
-    const unresolvedRefs: ModuleResolutionIssue[] = [];
-    const ambiguities = new Map(
-      this.moduleFallbackAmbiguities.map((item) => [
-        `${item.file}\u0000${item.specifier}`,
-        item.candidates,
-      ]),
-    );
-
-    for (const sf of this.project.getSourceFiles()) {
-      const cacheKey = toForwardSlash(sf.getFilePath());
-      const cached = reuse?.has(cacheKey) ? this.issueCache.get(cacheKey) : undefined;
-      if (cached) {
-        unresolvedRefs.push(...cached);
-        continue;
-      }
-      const firstIssue = unresolvedRefs.length;
-      for (const ref of sf.getPathReferenceDirectives()) {
-        const refText = ref.getFileName();
-        const resolvedPath = toForwardSlash(
-          resolve(dirname(String(sf.getFilePath())), refText),
-        );
-        if (
-          !allResolvedPaths.has(resolvedPath) &&
-          !allResolvedPaths.has(resolvedPath.replace(/\.ts$/, ".d.ts"))
-        ) {
-          unresolvedRefs.push({
-            file: sf.getFilePath(),
-            specifier: refText,
-            kind: "path",
-            reason: "notFound",
-          });
-        }
-      }
-
-      for (const ref of sf.getTypeReferenceDirectives()) {
-        const refText = ref.getFileName();
-        const isResolved = resolvedPackagePaths().some(
-          (p) =>
-            p.includes(`@types/${refText}`) ||
-            p.includes(`node_modules/${refText}`),
-        );
-        if (!isResolved) {
-          unresolvedRefs.push({
-            file: sf.getFilePath(),
-            specifier: refText,
-            kind: "types",
-            reason: "notFound",
-          });
-        }
-      }
-
-      for (const importDecl of sf.getImportDeclarations()) {
-        const moduleSpecifier = importDecl.getModuleSpecifierValue();
-        if (!importDecl.getModuleSpecifierSourceFile()) {
-          const file = toForwardSlash(sf.getFilePath());
-          const candidates = ambiguities.get(`${file}\u0000${moduleSpecifier}`);
-          unresolvedRefs.push({
-            file,
-            specifier: moduleSpecifier,
-            kind: "import",
-            reason: candidates ? "ambiguousExplicitInput" : "notFound",
-            candidates,
-          });
-        }
-      }
-
-      for (const exportDecl of sf.getExportDeclarations()) {
-        const moduleSpecifier = exportDecl.getModuleSpecifierValue();
-        if (moduleSpecifier && !exportDecl.getModuleSpecifierSourceFile()) {
-          const file = toForwardSlash(sf.getFilePath());
-          const candidates = ambiguities.get(`${file}\u0000${moduleSpecifier}`);
-          unresolvedRefs.push({
-            file,
-            specifier: moduleSpecifier,
-            kind: "export",
-            reason: candidates ? "ambiguousExplicitInput" : "notFound",
-            candidates,
-          });
-        }
-      }
-      this.issueCache.set(cacheKey, unresolvedRefs.slice(firstIssue));
-    }
-
-    return unresolvedRefs.sort((a, b) =>
-      `${a.file}\u0000${a.kind}\u0000${a.specifier}`.localeCompare(
-        `${b.file}\u0000${b.kind}\u0000${b.specifier}`,
-      ),
-    );
-  }
-
-  public buildResolutionReport(reuse?: ReadonlySet<string>): ResolutionReport {
-    const fallbacks = [
-      ...new Map(
-        this.moduleFallbacks.map((fallback) => [
-          `${fallback.file}\u0000${fallback.specifier}\u0000${fallback.resolvedFile}`,
-          fallback,
-        ]),
-      ).values(),
-    ].sort((a, b) =>
-      `${a.file}\u0000${a.specifier}`.localeCompare(
-        `${b.file}\u0000${b.specifier}`,
-      ),
-    );
-
-    return {
-      inputFiles: [...this.inputFiles.keys()].sort(),
-      packageDependencies: [...this.packageDepFiles.keys()].sort(),
-      stdlibFiles: [...this.stdlibFiles.keys()].sort(),
-      unresolved: this.detectUnresolvedDeps(reuse),
-      fallbacks,
-    };
-  }
-
-  public printResolutionDetails(report: ResolutionReport): void {
-    if (report.fallbacks.length > 0) {
-      console.log(`\n🔁 Module fallbacks (${report.fallbacks.length}):`);
-      for (const fallback of report.fallbacks) {
-        console.log(
-          `  [${fallback.strategy}] ${fallback.specifier} → ${fallback.resolvedFile}`,
-        );
-      }
-    }
-
-    if (report.unresolved.length > 0) {
-      console.log(`\n⚠️  Unresolved Dependencies (${report.unresolved.length}):`);
-      console.log(`----------------------------------------`);
-      for (const { file, specifier, kind, candidates } of report.unresolved) {
-        console.log(`  [${kind}] ${specifier}`);
-        console.log(`    ↳ from: ${file}`);
-        if (candidates) console.log(`    ↳ candidates: ${candidates.join(", ")}`);
-      }
-      console.log(`----------------------------------------`);
-    } else {
-      console.log(`\n✅ All dependencies resolved successfully.`);
+    if (debug) {
+      console.log(
+        `  📝 ${file.sourceFile} → ${outputPath} (${file.symbolCount} symbols)`,
+      );
     }
   }
 }

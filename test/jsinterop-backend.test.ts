@@ -12,9 +12,10 @@ import { withTestProgram } from "./linker/test-program";
  * of what is emitted, so a change to it is a reviewed change.
  */
 
-async function jsInterop(source: string): Promise<string> {
+async function jsInterop(source: string, diagnostics: readonly string[] = []): Promise<string> {
   const result = await Transpiler.transpileFromString(source, { fileName: "/probe.d.ts", target: "js_interop" });
-  expect(result.errors).toEqual([]);
+  // Backend diagnostics are errors too (`I-02`): a case that expects some names their codes.
+  expect(result.errors.map((error) => error.code)).toEqual(diagnostics);
   // The type-definitions section (the JSDate class) is pinned once, below.
   return result.content.split("\n// ----")[0];
 }
@@ -218,6 +219,7 @@ describe("shapes from real packages (D-34)", () => {
   test("a supertype that already has the type among its supertypes is left out", async () => {
     const dart = await jsInterop(
       "export interface StyleOptions extends Partial<Style> { scale?: number }\nexport declare class Style implements StyleOptions { scale: number; color: string; }\n",
+      ["HERITAGE_CYCLE"],
     );
     expect(dart).toContain(
       "// Heritage that already implements this type, left out: Partial<Style>\nextension type StyleOptions._(JSObject _$StyleOptions) implements JSObject {",
@@ -250,6 +252,7 @@ describe("shapes from real packages (D-34)", () => {
   test("a package:web supertype beside a project supertype that is one is left out", async () => {
     const dart = await jsInterop(
       "export interface FedEvent extends UIEvent { readonly bubbles: boolean }\nexport interface FedMouseEvent extends FedEvent, MouseEvent { global: number }\n",
+      ["HERITAGE_OVERLAP"],
     );
     expect(dart).toContain("extension type FedEvent._(JSObject _$FedEvent) implements UIEvent, JSObject {");
     expect(dart).toContain(
@@ -260,6 +263,7 @@ describe("shapes from real packages (D-34)", () => {
   test("a generic supertype another supertype reaches with other type arguments is left out", async () => {
     const dart = await jsInterop(
       "export interface Owner<T> { data: T }\nexport declare class Base implements Owner<any> { data: any }\nexport declare class View<D> extends Base implements Owner<D> {}\n",
+      ["HERITAGE_GENERIC_CONFLICT"],
     );
     expect(dart).toContain(
       "// Heritage reaching a generic type another supertype reaches with other type arguments, left out: Owner<D>\n@JS(\"View\")\nextension type View<D extends JSAny?>._(JSObject _$View) implements Base, JSObject {",

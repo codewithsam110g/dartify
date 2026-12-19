@@ -2,7 +2,20 @@
   "name": "dart_bindgen",
   "version": "1.1.1",
   "description": "A modern, type-safe code generator to create Dart JS-interop bindings from TypeScript .d.ts files.",
-  "main": "dist/cli.js",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./node": {
+      "types": "./dist/node.d.ts",
+      "import": "./dist/node.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "sideEffects": false,
   "bin": {
     "dart_bindgen": "dist/cli.js"
   },
@@ -25,7 +38,7 @@
     "browser-types": "tsx tools/browserTypes.ts",
     "web-types": "tsx tools/webTypes.ts",
     "real-packages": "tsx tools/realPackages.ts",
-    "build": "tsup src/cli.ts --format esm --target node22 --out-dir dist --clean",
+    "build": "tsup",
     "test": "vitest run",
     "test:run": "vitest run",
     "test:watch": "vitest --watch",
@@ -40,6 +53,8 @@
     "test:dart:jsinterop": "DARTIFY_DART=1 vitest run test/dart/jsinterop-gate.test.ts",
     "test:e2e": "DARTIFY_E2E=1 vitest run test/e2e/e2e.test.ts",
     "test:incremental": "DARTIFY_INCREMENTAL=1 vitest run test/watch.test.ts test/watch-differential.test.ts",
+    "test:parity": "DARTIFY_PARITY=1 vitest run test/api/parity.test.ts",
+    "test:browser": "DARTIFY_BROWSER=1 vitest run test/api/browser.test.ts",
     "fixture:s5": "tsx src/cli.ts -d \"def_files/synthetic/s5_emitter/*.d.ts\" -o output/s5_emitter -lv",
     "test:coverage": "DARTIFY_TIMEOUT_SCALE=4 vitest run --coverage",
     "test:debug": "vitest --inspect-brk --no-coverage --reporter=verbose",
@@ -77,6 +92,9 @@
     "@vitest/coverage-v8": "5.1.0",
     "@vitest/ui": "5.1.0",
     "@viz-js/viz": "^3.27.0",
+    "dart_bindgen_1_1_1": "npm:dart_bindgen@1.1.1",
+    "esbuild": "0.25.5",
+    "geojson-typings": "npm:@types/geojson@7946.0.16",
     "h3-js": "4.4.0",
     "jsdom": "26.1.0",
     "leaflet": "1.9.4",

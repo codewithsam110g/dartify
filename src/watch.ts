@@ -26,7 +26,8 @@
  */
 import { existsSync } from "fs";
 import { mkdir, rm, writeFile } from "fs/promises";
-import { dirname, resolve } from "path";
+import { dirname, join, resolve } from "path";
+import { createNodeFileSystem, toCorePath } from "./api/node";
 import { ResolvedModuleExport } from "@/symbol/exports";
 import { linkModuleExports, ModuleExportRecord, ModuleExportTable } from "@/symbol/exports";
 import { Symbol, SymbolFacet } from "@/symbol";
@@ -63,6 +64,7 @@ import {
 import { renderAllFiles, RenderedFile } from "@engine/phase/emitterPhase";
 import {
   AnalysisReport,
+  expandInputs,
   ResolutionRun,
   resolvedInputRoot,
   TranspileException,
@@ -156,7 +158,14 @@ export class WatchSession {
     this.write = options.write ?? true;
     this.inputRoot = options.inputRoot ? resolve(options.inputRoot) : undefined;
     this.backend = createBackend({ jsRoot: options.jsRoot, target: options.target });
-    this.run = new ResolutionRun(this.files, options.tsConfigFilePath);
+    this.run = new ResolutionRun(
+      this.files.map((file) => toCorePath(resolve(file))),
+      {
+        fileSystem: createNodeFileSystem(),
+        expandInputs,
+        ...(options.tsConfigFilePath ? { tsConfigFilePath: toCorePath(resolve(options.tsConfigFilePath)) } : {}),
+      },
+    );
   }
 
   /**
@@ -428,16 +437,22 @@ export class WatchSession {
     // emitted libraries moves shared support; the backend sees it, because a
     // library's cache key holds the support placement it was rendered under
     // (DAR-017: the number of loaded files is not the number of libraries).
-    const inputRoot = this.inputRoot ?? resolvedInputRoot(resolution.inputFiles);
+    const inputRoot = this.inputRoot ? toCorePath(this.inputRoot) : resolvedInputRoot(resolution.inputFiles);
     const renderDirty =
       !this.rendered || heritageChanged
         ? new Set(live)
         : new Set([...dirty, ...heritageDependents(table, memberChanged)]);
     this.rendered = true;
-    const files = renderAllFiles(program, this.outDir, inputRoot, false, this.backend, {
+    // The pipeline names outputs relative to the output directory; a session
+    // writes them under it.
+    const files = new Map<string, RenderedFile>();
+    for (const [relativePath, file] of renderAllFiles(program, "", inputRoot, this.backend, {
       dirty: renderDirty,
       cache: this.renderCache,
-    });
+    })) {
+      const outputPath = join(this.outDir, ...relativePath.split("/"));
+      files.set(outputPath, { ...file, outputPath });
+    }
     const renderTime = lap();
 
     // Write only what changed; remove outputs that no longer exist.

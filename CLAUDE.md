@@ -60,6 +60,8 @@ pnpm test:e2e                       # generated bindings run against real h3-js/
 pnpm web-types                      # validate package:web registry against pub cache
 pnpm real-packages                  # generate/analyze/compile 26 real npm packages in both targets
 pnpm test:incremental               # watch-mode differential suite incl. three.js (~40 s)
+pnpm test:parity                    # files + CLI output equal the published dart_bindgen@1.1.1 (opt-in, ~2 min)
+pnpm test:browser                   # the library entry in headless Chrome equals Node (opt-in; needs Chrome)
 pnpm bench                          # watch rebuild latency, every build verified vs a cold one
 pnpm browser-types                  # check every platform-type registry entry against the installed Dart SDK (HD-10)
 pnpm test:s2                        # opt-in linker corpus gate

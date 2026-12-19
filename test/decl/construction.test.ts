@@ -15,9 +15,10 @@ import { withTestProgram } from "../linker/test-program";
  * (`def_files/synthetic/runtime/negative/`).
  */
 
-const dart = async (source: string) => {
+const dart = async (source: string, diagnostics: readonly string[] = []) => {
   const result = await Transpiler.transpileFromString(source, { fileName: "/lib.d.ts" });
-  expect(result.errors).toEqual([]);
+  // Backend diagnostics are errors too (`I-02`): a case that expects some names their codes.
+  expect(result.errors.map((error) => error.code)).toEqual(diagnostics);
   return result.content;
 };
 
@@ -196,6 +197,7 @@ describe("a class TypeScript cannot construct has no Dart constructor (CA-16, DA
   test("an extends cycle or an unresolved parent does not loop or hide a constructor", async () => {
     const text = await dart(
       "export declare class Loop extends Loop2 {}\nexport declare class Loop2 extends Loop {}\nexport declare class Host extends Error {}",
+      ["HERITAGE_DROPPED"],
     );
     expect(declarationOf(text, /class Host/)).toContain("external Host();");
     expect(text).toContain("class Loop extends");
@@ -232,6 +234,7 @@ describe("a construct signature on a type-only interface is reported (HD-11, CA-
         "  get(key: string): T | undefined;",
         "}",
       ].join("\n"),
+      ["CONSTRUCT_SIGNATURE_UNSUPPORTED"],
     );
     const declaration = declarationOf(text, /abstract class Registry/);
     expect(declaration).toContain("external num get size;");

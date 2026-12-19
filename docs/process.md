@@ -97,7 +97,7 @@ P8. Coding style: strict TypeScript, two-space indentation, ESM imports, path al
     `PascalCase` types/classes; comment *why* an AST case is special. Tests are `*.test.ts`, assert diagnostics and
     output (never merely "did not throw"), and use minimal synthetic fixtures. Tests are grouped in `test/type/`,
     `test/decl/`, `test/linker/`, `test/conformance/` (js_facade_gen cases and the h3 golden), `test/dart/` (the Dart
-    gate), `test/e2e/`; snapshots belong in `test/__snapshots__/`.
+    gate), `test/e2e/`, `test/api/` (the public API, D-40); snapshots belong in `test/__snapshots__/`.
 
 ## Data
 
@@ -164,22 +164,40 @@ the amount of code it writes.
   ```
 
   `test:dart` and `test:e2e` need a Dart SDK on `PATH` (the baseline is Dart 3.13). `pnpm test:stress` (1,729-file
-  corpus, ~2 min) runs once when a gate or milestone closes, not every round. CI (`.github/workflows/ci.yml`) runs
-  `tsc`, `test`, `build`, `test:coverage`, `test:incremental`, `test:dart` and `test:e2e` on every push.
+  corpus, ~2 min), `pnpm test:parity` (the files and the CLI's output against the published `dart_bindgen@1.1.1`, ~2
+  min) and `pnpm test:browser` (the `dart_bindgen` entry in headless Chrome, seconds) run once when a gate or
+  milestone closes, not every round. CI (`.github/workflows/ci.yml`) runs `tsc`, `test`, `build`, `test:coverage`,
+  `test:incremental`, `test:parity`, `test:dart`, `test:e2e` and, in its own job on the Ubuntu runner (Chrome is
+  installed there; the job fails rather than skips without it), `test:browser` on every push. `pnpm test` itself
+  includes the public-API tiers of `test/api/`, among them the core's typecheck without Node types, its browser bundle
+  and its run in a context without Node globals, memory-equals-disk, and building, packing and using the package
+  (`npm pack` must be on `PATH`).
 - **Current gate counts** (re-measured at every milestone close; drift is a finding — `CA-21`; last measured
-  2026-12-13, `1.1.0` `v2` branch after audit-03 fix round): suite 908 passed /
-  48 skipped (`test/cli.test.ts` bundles the CLI into the git-ignored `output/` and spawns it, ~1 s; the skips are the
+  2026-12-20, `2.0.0` `API-1`): suite 1,043 passed /
+  122 skipped (`test/cli.test.ts` bundles the CLI into the git-ignored `output/` and spawns it, ~1 s; the skips are the
   opt-in tiers run by their own commands: Dart gate 36 [15 package:js + 21 js_interop incl. dart2wasm & Wasm runtime
-  probe], e2e 6 [3 per target], S2 2, S3 2, stress 1, the three.js watch sequence 1; the unreadable-file test also skips
+  probe], e2e 6 [3 per target], S2 2, S3 2, stress 1, parity 72, browser 2 [the Chrome run, and the check that Chrome exists where CI asks for it], the three.js watch sequence 1; the unreadable-file test also skips
   when run as root); e2e 6/6; incremental 23/23; S2 2/2; S3 2/2; S4 54/54; S5 fixture 3/3; Dart gate 36/36; conformance
   67/90 parity + 16 improved + 2 differ + 5 out of scope; h3 golden 63/63; stress
-  1,729/1,729 files (one run each; 728 empty outputs, barrels and comment-only files). The
-  protected S3 input floor is 2,530 declarations. Coverage (v8, `output/coverage/`) ~93 % lines (92.7 %), 84 % branches, no threshold.
+  1,729/1,729 files (one run each; 728 empty outputs, barrels and comment-only files; 0 `EMIT_ERROR`, and 2,162 backend
+  notes, which `transpileFromString` now returns in `errors` and the tier counts by code instead of failing on:
+  `AUGMENTATION_MEMBER_UNSUPPORTED` 1,241, `HERITAGE_DROPPED` 862, `CONSTRUCT_SIGNATURE_UNSUPPORTED` 46, `NATIVE_NAME_CONFLICT` 7,
+  `CONSTRUCTOR_TYPE_PARAMETER_DEGRADED` 3, `AMBIENT_MODULE_UNROOTED` 2, `PUBLIC_NAME_UNAVAILABLE` 1); parity 72/72
+  (25 fixture sets × 2 targets, the 90 conformance inputs × 2 targets, 19 CLI command lines byte-identical in stdout,
+  stderr, exit code and files, one of them depending on the working directory's type roots); browser 1/1 (h3, Leaflet and Leaflet with geojson linked, both targets, 82–161 ms each). The
+  protected S3 input floor is 2,530 declarations. Coverage (v8, `output/coverage/`) ~93 % lines (93.4 %), 83 % branches, no threshold.
 - **Test tiers:** `simple` (sanity) · `smoke` (3 files, byte-exact snapshots) · `conformance` (90 js_facade_gen cases +
   the h3 golden, default suite) · `test:s2` (link corpus) · `test:s3` (declaration-fidelity census) · `test:s4`
   (semantic contract + backend behaviour) · `test:s5:fixture` (multi-file golden) · `test:dart` (analyzer + dart2js; its text-legality tests run in a second Dart package with its own `HOME`, see `def_files/synthetic/text/README.md`) ·
-  `test:stress` (fails on throws, returned errors and `// ERROR emitting` markers) · `test:e2e` (dart2js programs
-  against the real npm packages) · `test:incremental` (watch output equals a cold build after every scripted edit).
+  `test:stress` (fails on throws, returned errors that are not a backend note, `EMIT_ERROR` and `// ERROR emitting` markers) · `test:e2e` (dart2js programs
+  against the real npm packages) · `test:incremental` (watch output equals a cold build after every scripted edit) ·
+  the **public-API tiers** in `test/api/` (D-40): `core` (the `dart_bindgen` entry typechecks with no Node types, bundles for
+  the browser with no alias or shim, uses no Node global or built-in, and runs in a context without Node globals),
+  `memory-equals-disk`, `linking`, `stdlib`, `generate`, `node`, `package` (the built, packed and installed package: its
+  contents, exports, declarations, a consumer typechecked under two resolution modes, importing it prints nothing),
+  `readme` (the library examples), `format` (`formatReport`: its lines equal the `log` callback's and the watch session's), `cli-boundary` (the CLI's one-shot mode imports only the two entries) · `test:parity`
+  (opt-in: every corpus in both targets and 19 CLI command lines against `dart_bindgen@1.1.1`, the pinned dev
+  dependency `dart_bindgen_1_1_1`) · `test:browser` (opt-in: headless Chrome, throwaway profile, output equals Node's).
 - **Cross-platform notes:** Linux and Windows builds run headless (CI and remote build hosts). On Windows,
   `test:stress`'s inline `DARTIFY_STRESS=1` is POSIX syntax: set the variable separately and run
   `pnpm test:run test/stress.test.ts`.

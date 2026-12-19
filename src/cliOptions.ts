@@ -5,7 +5,12 @@
  * refused with what dartify does instead.
  */
 
-import { DEFAULT_TARGET, isOutputTarget, OUTPUT_TARGETS, OutputTarget } from "./engine/emitter/targets";
+import { DEFAULT_TARGET, OUTPUT_TARGETS } from "./api/index";
+import type { OutputTarget } from "./api/index";
+
+function isOutputTarget(value: string): value is OutputTarget {
+  return (OUTPUT_TARGETS as readonly string[]).includes(value);
+}
 
 /** The parsed arguments this module reads (yargs' camel-cased names). */
 export interface ParsedArgs {

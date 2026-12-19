@@ -1,6 +1,6 @@
 # API-1 brief: public API (1.2.0)
 
-**Status:** Approved
+**Status:** Done (2026-12-20, merged into `dev`)
 **Implementer:** a fresh `implementer`
 **Branch:** `api-1`, in a worktree the planner creates from `dev`.
 **Decisions:** **D-40**, D-39, **D-41**, **D-42**, D-37, D-05, D-09, D-13, D-16, D-19 (refined by D-40), D-20, D-26, D-28, D-32,
@@ -99,4 +99,18 @@ checked by hand. The remaining gate tiers are taken from the report and run agai
   `generateFromDisk()`, a `strict` option and a Windows CI job are deferred.
 - Version: per D-43 this ships in `2.0.0`, not `1.2.0`; the changelog lines are adjusted at merge.
 
+**2026-12-20, fix round 1 (F1 to F3), accepted.** F1: `FileSystem.currentDirectory` (Node entry: the process's working
+directory; memory: optional; core default `/`), with a 19th CLI parity case that failed before the fix. F2:
+`formatReport()` returns `{ text, level, stage }` lines from one formatter (`src/reporting/format.ts`) shared by the
+`log` callback, the CLI and the watch session. F3: README and doc comments follow D-45 and D-43. Planner check: the
+implementer's numbers (`tsc` clean, suite 1,043 / 122 skipped, parity 72/72, browser 1/1, S5 3/3, build) are taken
+from the report and re-run in the gate on the merged result. Deviations accepted: the CLI keeps printing the
+`analysis` lines live through `log` (same functions, pinned by `test/api/format.test.ts`) so `-l` still shows progress
+on large inputs; `createMemoryFileSystem` gained `currentDirectory`; `reporting/run.ts` is now reached only through
+watch mode; the first report's "33 fixture sets" was 25, corrected in `process.md`. Open: Windows is untested (run the
+suite on a Windows host before `2.0.0`); coverage is re-measured at the milestone close.
+
 ## History
+
+- fix1 (2026-12-20): working directory (F1), `formatReport()` (F2), D-45/D-43 wording (F3); sent to the same
+  implementer thread, accepted.

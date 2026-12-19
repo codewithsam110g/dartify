@@ -544,6 +544,183 @@ Implementation code is out of scope.
   SDK mapping (such as `Math`) emits a standalone merged class containing only
   the project's added members.
 
+## Use as a library
+
+Everything the command line does is also a typed library with two entry points,
+ESM only, with its own TypeScript declarations. New in `2.0.0`:
+
+| Import | Runs in | Provides |
+|---|---|---|
+| `dart_bindgen` | Node and browsers | `generate()`, `formatReport()`, an in-memory file system (`createMemoryFileSystem`), `linkPackage()`, TypeScript's standard library (`getStandardLibrary()`), and every type |
+| `dart_bindgen/node` | Node | the disk as a file system (`createNodeFileSystem`), input globbing (`collectInputs`), output writing (`writeFiles`), and the native-to-POSIX path conversion |
+
+The `dart_bindgen` entry imports no Node built-in, reads no `process`, never
+prints and has no working directory of its own, so the same bundle runs in a
+browser (about 1.2 MB with brotli; it needs `structuredClone` and
+`TextEncoder`, which every browser since 2022 has). Importing either entry has
+no side effects. Paths inside the library are absolute POSIX paths
+(`/types/lib.d.ts`; `C:/types/lib.d.ts` for a drive): `dart_bindgen/node`
+converts native paths at the edge, Windows ones included. The generated Dart
+depends on the declaration files read, not on the machine that read them. (A file
+system may name a working directory: it decides where TypeScript looks for the
+default type roots, `node_modules/@types` upward from it, for
+`/// <reference types="…" />`. `createNodeFileSystem()` names the process's, as
+the CLI always has; `createMemoryFileSystem(files, { currentDirectory })` takes
+one, and without one it is `/`.)
+
+### Generate from memory
+
+```ts
+import { createMemoryFileSystem, generate } from "dart_bindgen";
+
+const fileSystem = createMemoryFileSystem({
+  "/types/lib.d.ts": "export declare function add(a: number, b: number): number;",
+});
+
+const result = await generate({
+  fileSystem,
+  inputs: ["/types/lib.d.ts"],
+  target: "js_interop", // or "package:js" (the default)
+});
+
+for (const file of result.files) {
+  console.log(file.path); // "lib.dart": relative to the base path, "/" separators
+  console.log(file.content); // the Dart source
+}
+```
+
+### Generate from disk
+
+```ts
+import { generate } from "dart_bindgen";
+import { collectInputs, createNodeFileSystem, writeFiles } from "dart_bindgen/node";
+
+const selection = await collectInputs(["types/**/*.d.ts"]); // globs, as -d takes them
+if (selection.errors.length > 0) throw new Error(selection.errors.join("\n"));
+
+const result = await generate({
+  fileSystem: createNodeFileSystem(),
+  inputs: selection.files, // absolute POSIX paths, ready for generate()
+  jsRoot: "THREE", // the CLI's --js-root
+});
+if (result.ok) await writeFiles(result.files, "./generated");
+```
+
+The same inputs give the same files, diagnostics and reports from the Node and
+the in-memory file system. `generate()` reads a tsconfig (`tsconfig: "/abs/tsconfig.json"`)
+through the file system you give it, too.
+
+### Diagnostics are data
+
+A run never throws for what it finds in your declarations. `result.ok` is
+`false` when generation failed, and then `result.files` is empty: a TypeScript
+syntax error, or a statement that could not be processed, is reported with its
+file, line and column, and nothing is produced (output that silently omits a
+declaration is worse than none). Everything else is a warning next to the files,
+so nothing is degraded silently: a module that was not found, a reference that
+resolves to nothing or to several declarations, a declaration the generator had
+to merge or rename, a heritage `dart:js_interop` forbids and the generator left
+out, an emission error contained to one declaration.
+
+```ts
+import { createMemoryFileSystem, generate } from "dart_bindgen";
+
+const result = await generate({
+  fileSystem: createMemoryFileSystem({
+    "/p/lib.d.ts": 'import { Gone } from "gone";\nexport declare class Host extends Error { gone: Gone }',
+  }),
+  inputs: ["/p/lib.d.ts"],
+  target: "js_interop",
+});
+
+for (const diagnostic of result.diagnostics) {
+  // severity "error" | "warning"; phase "syntax" | "symbols" | "resolution" | "link" | "semantic" | "exports" | "emit"
+  const where = diagnostic.file ? ` ${diagnostic.file}:${diagnostic.line ?? 1}` : "";
+  console.log(`${diagnostic.severity} ${diagnostic.code}${where} ${diagnostic.message}`);
+}
+console.log(result.reports.link.broken, result.reports.resolution.unresolved.length); // the reports -l and -lv print
+```
+
+A call with a bad argument (no inputs, a path that is not in the file system, an
+unknown target) rejects with a `DartBindgenError` whose `code` says which. The
+library never prints itself.
+
+### The text the CLI prints
+
+`formatReport(result, { logs, verbose })` returns exactly the text the CLI's `-l`
+and `-lv` print for a run, as lines you can show anywhere: a terminal, a page, a
+test. The CLI prints these very lines, so the two cannot say different things.
+
+```ts
+import { createMemoryFileSystem, formatReport, generate } from "dart_bindgen";
+
+const result = await generate({
+  fileSystem: createMemoryFileSystem({ "/p/lib.d.ts": "export declare class A extends Error {}" }),
+  inputs: ["/p/lib.d.ts"],
+  target: "js_interop",
+});
+
+for (const line of formatReport(result, { verbose: true })) {
+  // level: "info" is standard output, "warn" and "error" standard error.
+  // stage: "analysis" (-l: what was resolved and linked), "emission" (-l: libraries with notes),
+  //        "summary" (the failures of a failed run, or the warnings, counts and, with -lv, the linker report).
+  console.log(`[${line.stage}/${line.level}] ${line.text}`);
+}
+```
+
+A caller that writes the files puts its own lines between `emission` and
+`summary`, as the CLI does. The `log` option of `generate()` delivers the
+`analysis` lines while the run is under way, for a caller that wants progress.
+
+### Link other packages
+
+Imports of another package resolve as they would from `node_modules`. On disk
+that is `node_modules`; in memory, add the package's typings with
+`linkPackage`:
+
+```ts
+import { createMemoryFileSystem, generate, linkPackage } from "dart_bindgen";
+
+declare const leaflet: string; // the text of leaflet's index.d.ts
+declare const geojson: string; // the text of @types/geojson's index.d.ts
+
+const fileSystem = createMemoryFileSystem({ "/proj/leaflet.d.ts": leaflet });
+linkPackage(fileSystem, "@types/geojson", { "index.d.ts": geojson });
+
+const result = await generate({ fileSystem, inputs: ["/proj/leaflet.d.ts"] });
+console.log(result.reports.resolution.unresolved); // [] once geojson is linked
+console.log(result.files.map((file) => file.path)); // includes "node_modules/@types/geojson/index.dart"
+```
+
+A linked package is not an input, and is treated as a dependency found in
+`node_modules` on disk is: its files are read for types, and **the declarations
+your inputs use from it are generated and emitted too**, under
+`node_modules/<package>/` in the output (Leaflet's Dart imports
+`node_modules/@types/geojson/index.dart`, in memory and on disk alike). That is
+what the CLI has always done with `node_modules`; the result lists those files
+in `files` like any other, and `GeneratedFile.source` names the typings they come
+from. A package that is not linked leaves its imports unresolved, and the
+diagnostics say so; the references degrade to named typedefs, never to bare
+`dynamic`.
+
+### TypeScript's standard library
+
+`lib.es5.d.ts`, `lib.dom.d.ts` and the rest are built in: nothing to install or
+configure, and the same in memory and on disk. They are exported, with the
+version of TypeScript they belong to:
+
+```ts
+import { getStandardLibrary } from "dart_bindgen";
+
+const library = getStandardLibrary();
+console.log(library.typescriptVersion); // e.g. "6.0.2"
+console.log(Object.keys(library.files).includes("lib.dom.d.ts")); // true
+console.log(library.files["lib.es5.d.ts"].length);
+```
+
+Everything exported from the two entries follows semver; the IR, `ts-morph` and
+TypeScript objects are in no public type.
+
 ## Developing
 
 ```bash
@@ -553,6 +730,8 @@ pnpm test:dart            # both targets: dart analyze + dart2js/dart2wasm runti
 pnpm test:dart:jsinterop  # the dart:js_interop target alone
 pnpm test:e2e             # generated bindings run against real h3-js, three and leaflet (needs Dart)
 pnpm test:incremental     # watch mode must equal a cold build after every scripted edit
+pnpm test:parity          # files and CLI output equal the published dart_bindgen@1.1.1 (opt-in, ~2 min)
+pnpm test:browser         # the library entry in headless Chrome equals Node's output (opt-in; needs Chrome)
 pnpm bench                # watch rebuild latency per corpus, each build verified
 pnpm browser-types        # platform-type registry checked against the installed Dart SDK
 pnpm web-types            # js_interop's package:web registry checked against package:web

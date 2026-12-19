@@ -4,7 +4,31 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Added
+
+- A typed library API with two entry points (D-40). `dart_bindgen` runs in Node
+  and in browsers: `generate()` over a file system you supply (in memory with
+  `createMemoryFileSystem`, or the disk), `linkPackage()` for other packages'
+  typings (emitted when your inputs use them, D-45), `getStandardLibrary()`
+  (TypeScript's lib files and version) and `formatReport()` (the text `-l` and
+  `-lv` print). `dart_bindgen/node` adds `createNodeFileSystem`,
+  `collectInputs` and `writeFiles`. Both entries are ESM only with TypeScript
+  declarations, and importing them has no side effects. See README "Use as a
+  library".
+
+### Fixed
+
+- The in-memory entry point dropped every diagnostic of the Dart backends, so a
+  declaration the emitter could not write appeared in the output as an
+  `// ERROR emitting` line while no error was reported (I-02). `generate()`
+  returns every diagnostic.
+
 ### Changed
+
+- The package's `main` is the library, no longer the command line; the
+  `dart_bindgen` command is unchanged. The command line's one-shot mode now
+  runs on the public library API; its output and the generated files are
+  byte-identical to `1.1.1` (checked by `pnpm test:parity`).
 
 - The project's public name is `dart_bindgen` everywhere (D-38): the GitHub
   repository is now `codewithsam110g/dart_bindgen` (old `dartify` URLs

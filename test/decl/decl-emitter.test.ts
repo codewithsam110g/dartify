@@ -7,9 +7,10 @@ import { renderTestProject } from "../linker/test-project";
  * js_facade_gen parity lives in `test/conformance/`; these lock the
  * dartify-specific contracts the reference tool never had.
  */
-const dart = async (source: string, fileName = "/lib.d.ts") => {
+const dart = async (source: string, fileName = "/lib.d.ts", diagnostics: readonly string[] = []) => {
   const result = await Transpiler.transpileFromString(source, { fileName });
-  expect(result.errors).toEqual([]);
+  // Backend diagnostics are errors too (`I-02`): a case that expects some names their codes.
+  expect(result.errors.map((error) => error.code)).toEqual(diagnostics);
   return result.content;
 };
 
@@ -101,7 +102,7 @@ describe("S5 declarations", () => {
   });
 
   test("anonymous default exports are not bound to a fake name (P-15)", async () => {
-    const content = await dart("export default function (): void;");
+    const content = await dart("export default function (): void;", "/lib.d.ts", ["ANONYMOUS_DEFAULT_NOT_BOUND"]);
     expect(content).toContain("// Skipped: anonymous default-exported function");
     expect(content).not.toMatch(/@JS\("default"\)|@JS\(""\)/);
   });

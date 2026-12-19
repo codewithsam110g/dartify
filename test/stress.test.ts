@@ -32,6 +32,7 @@ describe.skipIf(!ENABLED)("stress: full def_files corpus", () => {
   const emptyOutputs: string[] = [];
   const returnedErrors: { file: string; error: string }[] = [];
   const errorMarkers: string[] = [];
+  const backendNotes = new Map<string, number>();
 
   test("every file transpiles without throwing", async () => {
     for (const relPath of defFiles) {
@@ -49,9 +50,18 @@ describe.skipIf(!ENABLED)("stress: full def_files corpus", () => {
           emptyOutputs.push(relPath);
         }
         // TypeScript's own diagnostics (`TS####`) describe the input, not
-        // dartify; everything else is a pipeline failure.
+        // dartify; everything else is a pipeline failure, except the notes the
+        // backend deliberately leaves beside its output (`I-02`: they reach
+        // `errors` now): a declaration it left out or bound differently, with
+        // the reason. Those are counted by code below, never silently. An
+        // `EMIT_ERROR` is a failure, whatever else is a note.
+        const notes = new Set(
+          result.diagnostics.filter((d) => d.phase === "emit" && d.code !== "EMIT_ERROR").map((d) => `${d.code}\u0000${d.message}`),
+        );
         for (const error of result.errors) {
-          if (!/^TS\d+$/.test(error.code)) {
+          if (notes.has(`${error.code}\u0000${error.message}`)) {
+            backendNotes.set(error.code, (backendNotes.get(error.code) ?? 0) + 1);
+          } else if (!/^TS\d+$/.test(error.code)) {
             returnedErrors.push({ file: relPath, error: `${error.code}: ${error.message}` });
           }
         }
@@ -80,6 +90,7 @@ describe.skipIf(!ENABLED)("stress: full def_files corpus", () => {
       );
     }
 
+    console.info(`backend notes by code: ${JSON.stringify(Object.fromEntries([...backendNotes].sort()))}`);
     expect(failures).toEqual([]);
     expect(returnedErrors).toEqual([]);
     expect(errorMarkers).toEqual([]);

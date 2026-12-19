@@ -1,8 +1,11 @@
 /**
- * Turns the command line's input arguments into the list of declaration files
- * to generate from, or into named errors (HD-04). Input is declaration files
+ * Turns input arguments (paths and glob patterns, as the CLI's `-d` and
+ * positional arguments give them) into the list of declaration files to
+ * generate from, or into named errors (HD-04). Input is declaration files
  * only (D-08): an explicit path that is not one is an error, never a silent
  * skip, and so is a missing or unreadable one.
+ *
+ * Node only: part of `dart_bindgen/node`.
  */
 import fg from "fast-glob";
 import { promises as fsPromises, constants as fsConstants } from "fs";
@@ -11,11 +14,12 @@ import {
   DECLARATION_SUFFIXES,
   isDeclarationFileName,
   stripDeclarationSuffix,
-} from "./resolution/declarationFile";
-import { displayPath } from "./reporting/path";
+} from "../resolution/declarationFile";
+import { displayPath } from "../reporting/path";
+import { toCorePath } from "./paths";
 
 export interface InputSelection {
-  /** Absolute paths, explicit inputs first, then glob matches. */
+  /** Absolute POSIX paths (what `generate()` takes), explicit inputs first, then glob matches. */
   files: string[];
   /** Reasons to stop before generating: every bad explicit input, every output collision. */
   errors: string[];
@@ -137,5 +141,5 @@ export async function collectInputs(
     );
   }
 
-  return { files: [...chosen], errors, warnings, notices };
+  return { files: [...chosen].map((file) => toCorePath(file)), errors, warnings, notices };
 }

@@ -1,4 +1,4 @@
-import { dirname, resolve } from "path";
+import { dirname, resolve } from "../paths";
 import { ResolutionHostFactory, ts } from "ts-morph";
 import { ModuleFallbackResolution } from "./types";
 
@@ -71,7 +71,7 @@ export function createDeclarationResolutionHost(
 
   const factory: ResolutionHostFactory = (moduleResolutionHost, getCompilerOptions) => {
     const cache = ts.createModuleResolutionCache(
-      moduleResolutionHost.getCurrentDirectory?.() ?? process.cwd(),
+      moduleResolutionHost.getCurrentDirectory?.() ?? "/",
       (fileName) => fileName,
       getCompilerOptions(),
     );

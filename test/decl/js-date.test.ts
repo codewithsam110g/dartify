@@ -187,10 +187,10 @@ describe("one JSDate per program (the support mechanism of Promise)", () => {
       {},
       ({ dart }) => {
         const text = dart.get("one.d.ts")!;
-        expect(dart.has("dartify_support.dart")).toBe(false);
+        expect(dart.has("dart_bindgen_support.dart")).toBe(false);
         expect(count(text, "class JSDate {")).toBe(1);
         expect(count(text, "extension JSDateToDateTime on JSDate")).toBe(1);
-        expect(text).not.toContain("dartify_support");
+        expect(text).not.toContain("dart_bindgen_support");
       },
     );
   });
@@ -204,26 +204,26 @@ describe("one JSDate per program (the support mechanism of Promise)", () => {
       },
       {},
       ({ dart }) => {
-        const support = dart.get("dartify_support.dart")!;
+        const support = dart.get("dart_bindgen_support.dart")!;
         expect(count(support, '@JS("Date")\nclass JSDate {')).toBe(1);
         expect(count(support, "extension JSDateToDateTime on JSDate {")).toBe(1);
         const a = dart.get("a.d.ts")!;
-        expect(a).toContain("import 'dartify_support.dart' show JSDate;");
-        expect(a).toContain("export 'dartify_support.dart' show JSDate, JSDateToDateTime;");
+        expect(a).toContain("import 'dart_bindgen_support.dart' show JSDate;");
+        expect(a).toContain("export 'dart_bindgen_support.dart' show JSDate, JSDateToDateTime;");
         expect(a).toContain("external void a(JSDate d);");
         expect(a).not.toContain("class JSDate");
         const b = dart.get("b.d.ts")!;
-        expect(b).toContain("import 'dartify_support.dart' show JSDate, Promise;");
-        expect(b).toContain("export 'dartify_support.dart' show JSDate, JSDateToDateTime, Promise, PromiseToFuture;");
+        expect(b).toContain("import 'dart_bindgen_support.dart' show JSDate, Promise;");
+        expect(b).toContain("export 'dart_bindgen_support.dart' show JSDate, JSDateToDateTime, Promise, PromiseToFuture;");
         // A library that never uses it neither imports nor re-exports it.
-        expect(dart.get("c.d.ts")).not.toContain("dartify_support");
+        expect(dart.get("c.d.ts")).not.toContain("dart_bindgen_support");
       },
     );
   });
 
   test("the shared support library is one fixed text, whatever the libraries use", async () => {
     const supportOf = (sources: Record<string, string>) =>
-      withTestProgram(sources, {}, ({ dart }) => dart.get("dartify_support.dart"));
+      withTestProgram(sources, {}, ({ dart }) => dart.get("dart_bindgen_support.dart"));
     const viaDate = await supportOf({
       "a.d.ts": "export declare function a(d: Date): void;",
       "b.d.ts": "export declare function b(): number;",
@@ -290,12 +290,12 @@ describe("JSDate keeps clear of the program's own names", () => {
       {},
       ({ dart }) => {
         const b = dart.get("b.d.ts")!;
-        expect(b).toContain("import 'dartify_support.dart' as dartify_support;");
-        expect(b).toContain("external JSDate b(dartify_support.JSDate d);");
+        expect(b).toContain("import 'dart_bindgen_support.dart' as dart_bindgen_support;");
+        expect(b).toContain("external JSDate b(dart_bindgen_support.JSDate d);");
         // Two JSDate exports would be ambiguous: only the extension is re-exported.
-        expect(b).toContain("export 'dartify_support.dart' show JSDateToDateTime;");
+        expect(b).toContain("export 'dart_bindgen_support.dart' show JSDateToDateTime;");
         expect(b).toMatch(/^class JSDate \{/m);
-        expect(dart.get("a.d.ts")).toContain("export 'dartify_support.dart' show JSDate, JSDateToDateTime;");
+        expect(dart.get("a.d.ts")).toContain("export 'dart_bindgen_support.dart' show JSDate, JSDateToDateTime;");
       },
     );
   });

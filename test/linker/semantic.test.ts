@@ -717,7 +717,7 @@ describe("Stage 4 transitional emission", () => {
     });
     const content = [...report.files.values()][0].content;
 
-    expect(content).toContain("library dartify_3MFLoader;");
+    expect(content).toContain("library dart_bindgen_3MFLoader;");
     expect(content).not.toContain("library 3MFLoader;");
   });
 

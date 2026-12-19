@@ -9,7 +9,7 @@ import { dartString } from "./text";
  * the `toFuture` extension), so users never need to import this file
  * directly; barrels see a single origin and nothing becomes ambiguous.
  */
-export const SUPPORT_FILE_NAME = "dartify_support.dart";
+export const SUPPORT_FILE_NAME = "dart_bindgen_support.dart";
 
 /** The extension's name for a `JSDate` class allocated as `name`. */
 export function jsDateExtensionName(name: string): string {
@@ -81,7 +81,7 @@ export function renderSupportLibrary(): string {
     "// Do not edit directly",
     "",
     "@JS()",
-    "library dartify_support;",
+    "library dart_bindgen_support;",
     "",
     "import 'package:js/js.dart';",
     "import 'package:js/js_util.dart' show promiseToFuture;",

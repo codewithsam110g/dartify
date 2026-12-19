@@ -496,5 +496,5 @@ export function libraryName(sourceFile: string): string {
   if (/^[a-zA-Z_]/.test(sanitized) && !DART_RESERVED_WORDS.has(sanitized)) {
     return sanitized;
   }
-  return `dartify_${sanitized || "bindings"}`;
+  return `dart_bindgen_${sanitized || "bindings"}`;
 }

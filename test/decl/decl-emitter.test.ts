@@ -121,7 +121,7 @@ describe("S5 declarations", () => {
 
   test("keyword file names produce legal library directives (E-33)", async () => {
     const content = await dart("declare const a: number;", "/class.d.ts");
-    expect(content).toContain("library dartify_class;");
+    expect(content).toContain("library dart_bindgen_class;");
   });
 });
 
@@ -197,13 +197,13 @@ describe("S5 multi-file libraries", () => {
     });
     const byName = (suffix: string) =>
       [...report.files.values()].find((file) => file.outputPath.endsWith(suffix))!;
-    const support = byName("dartify_support.dart");
+    const support = byName("dart_bindgen_support.dart");
     expect(support.content).toContain("abstract class Promise<T> {}");
     expect(support.content).toContain("extension PromiseToFuture<T> on Promise<T>");
     for (const name of ["load.dart", "save.dart"]) {
       const content = byName(name).content;
-      expect(content).toContain("import 'dartify_support.dart' show Promise;");
-      expect(content).toContain("export 'dartify_support.dart' show Promise, PromiseToFuture;");
+      expect(content).toContain("import 'dart_bindgen_support.dart' show Promise;");
+      expect(content).toContain("export 'dart_bindgen_support.dart' show Promise, PromiseToFuture;");
       expect(content).not.toContain("abstract class Promise");
     }
   });

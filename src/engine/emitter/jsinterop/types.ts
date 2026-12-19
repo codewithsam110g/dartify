@@ -478,7 +478,7 @@ const JS_TYPES: ReadonlyMap<string, string> = new Map([
 ]);
 
 /** The library name of the support type the backend generates for a JavaScript `Date`. */
-export const GENERATED_LIBRARY = "dartify:generated";
+export const GENERATED_LIBRARY = "dart_bindgen:generated";
 
 /** The Dart type a host (lib) type lowers to, when it is a named type an extension can be declared on. */
 export interface JsMapping {

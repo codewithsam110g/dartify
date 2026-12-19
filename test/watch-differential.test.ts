@@ -745,7 +745,7 @@ describe("watch mode equals a cold compilation after every edit", () => {
       step.run();
       const build = await session.build(step.touched.map((name) => join(root, name)));
       await expectEquivalent(build, files, outDir, step.name);
-      const hasSupport = [...build.files.keys()].some((path) => path.endsWith("dartify_support.dart"));
+      const hasSupport = [...build.files.keys()].some((path) => path.endsWith("dart_bindgen_support.dart"));
       expect(hasSupport, `${step.name}: support library present`).toBe(step.support);
     }
   }, timeout(120_000));
@@ -849,9 +849,9 @@ describe("watch mode equals a cold compilation after every edit", () => {
         {
           name: "b gets its first declaration",
           write: { "b.d.ts": "export declare function save(p: Promise<number>): void;\n" },
-          check: (dart) => expect(dart).toContain("import 'dartify_support.dart' show Promise;"),
+          check: (dart) => expect(dart).toContain("import 'dart_bindgen_support.dart' show Promise;"),
         },
-        { name: "b is empty again", write: { "b.d.ts": "export {};\n" }, check: (dart) => expect(dart).not.toContain("dartify_support") },
+        { name: "b is empty again", write: { "b.d.ts": "export {};\n" }, check: (dart) => expect(dart).not.toContain("dart_bindgen_support") },
       ],
     ],
     [

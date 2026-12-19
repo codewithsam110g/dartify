@@ -723,7 +723,7 @@ const CORE_TYPES: ReadonlyMap<string, CoreType> = new Map([
  * `DateTime` is not the JavaScript object, so it can neither carry a `Date`
  * across the interop boundary nor have `js_util` reach its members.
  */
-export const GENERATED_LIBRARY = "dartify:generated";
+export const GENERATED_LIBRARY = "dart_bindgen:generated";
 
 /** The Dart type a host (lib) type is lowered to, from the tables (HD-23, HD-24). */
 export interface SdkMapping {

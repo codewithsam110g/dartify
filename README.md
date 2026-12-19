@@ -250,7 +250,7 @@ as it does for a file (`export { hidden as shown }` declares `shown`).
 
 TypeScript merges a global declaration across files: `interface Settings` in
 two script files (or in a script file and a `declare global { … }` block) is one
-symbol. dartify makes it one Dart class, owned by the first declaring file in
+symbol. dart_bindgen makes it one Dart class, owned by the first declaring file in
 the run's file order (the inputs, then their dependencies, each sorted). The
 members of every part are merged by the same rules as parts in one file; the
 other files emit no partial class and import the owner where they use it. A
@@ -271,7 +271,7 @@ and a conflicting `declare var` stays visible as `UNSUPPORTED_DECLARATION_GROUP`
 **Augmenting a lib type.** `interface Window { myProp: string }` or
 `interface Array<T> { second(): T }` in a script file or `declare global` does
 not declare a new type; it adds to the type TypeScript's lib already has. When
-dartify lowers that lib type to a Dart SDK type, the members become an
+dart_bindgen lowers that lib type to a Dart SDK type, the members become an
 extension on the SDK type, reached through `package:js/js_util.dart`, in the
 owning file's library, and every use of the lib type keeps the SDK type:
 
@@ -287,7 +287,7 @@ extension ArrayAugment<T> on List<T> {         // Array<T>; type parameters and 
 ```
 
 The lib types covered are those of `dart:html`, `dart:svg` and the other
-platform libraries dartify maps (`Window`, `Document`, `Float32Array`, …) and
+platform libraries dart_bindgen maps (`Window`, `Document`, `Float32Array`, …) and
 the core ones: `Array` and `ReadonlyArray` (`List`), `String`, `Number`
 (`num`), `Boolean` (`bool`), `Object` and `Function`. `Array<string>` written
 elsewhere stays a `List<String>`, never a project class. If the same file also
@@ -452,7 +452,7 @@ remaining warnings are in [docs/v2-real-packages.md](docs/v2-real-packages.md).
 ### What counts as input, and when a run fails
 
 The input is declaration files: `.d.ts`, `.d.mts` and `.d.cts` (each written
-as `<name>.dart`). dartify never reports success for input it did not
+as `<name>.dart`). dart_bindgen never reports success for input it did not
 understand.
 
 - **Every explicit path must be a readable declaration file.** A missing or
@@ -467,7 +467,7 @@ understand.
   file (for example `x.d.mts` and `x.d.cts` with no `x.d.ts`, or an explicitly
   named sibling) are an error naming both.
 - **Syntax errors fail the run.** A TypeScript syntax error in any file
-  dartify reads (inputs, and the files they import) is printed as
+  dart_bindgen reads (inputs, and the files they import) is printed as
   `path:line:column TSnnnn message`, one line per error; the run exits 1 and
   writes nothing, because the parser's error recovery would otherwise produce
   plausible but wrong bindings. Type-check errors do not fail the run: a name
@@ -486,18 +486,18 @@ understand.
 
 The common invocation shapes work unchanged:
 
-| js_facade_gen | dartify |
+| js_facade_gen | dart_bindgen |
 |---|---|
 | `dart_js_facade_gen lib.d.ts` (Dart to stdout) | `dart_bindgen lib.d.ts`: positional inputs without `-o`/`--destination` print the single resulting library to stdout, everything else goes to stderr. A multi-library result is an error asking for `--destination`. |
 | `--destination=<dir>` | `--destination=<dir>` (the same as `-o`) |
 | `--base-path=<dir>` | `--base-path=<dir>`: output paths are relative to it; an input outside it is an error |
 | positional input files | positional inputs (the same as `-d`) |
-| `--skip-formatting` | accepted and ignored: dartify never runs a formatter |
-| `--generate-html`, `--rename-conflicting-types`, `--explicit-static`, `--trust-js-types` | exit 1 with a one-line message stating what dartify does instead: these flags changed js_facade_gen's output, so they are never silently ignored |
+| `--skip-formatting` | accepted and ignored: dart_bindgen never runs a formatter |
+| `--generate-html`, `--rename-conflicting-types`, `--explicit-static`, `--trust-js-types` | exit 1 with a one-line message stating what dart_bindgen does instead: these flags changed js_facade_gen's output, so they are never silently ignored |
 
 Unknown flags are rejected.
 
-**Where the generated Dart differs from js_facade_gen's.** dartify matches the
+**Where the generated Dart differs from js_facade_gen's.** dart_bindgen matches the
 reference tool where that serves users and departs from it on purpose where the
 reference is wrong at run time or less safe; each departure is recorded
 (`test/conformance/ledger.json`, or a decision for a design-level one):
@@ -509,7 +509,7 @@ reference is wrong at run time or less safe; each departure is recorded
   `JSDate.fromDateTime` ([details](#the-javascript-date)).
 
 Constructors TypeScript forbids, constructor-only interfaces and assertion
-functions are not among js_facade_gen's reference cases; what dartify generates
+functions are not among js_facade_gen's reference cases; what dart_bindgen generates
 for them, and the other improvements, is described under "What the compiler
 handles beyond `js_facade_gen`".
 
@@ -575,8 +575,8 @@ design, decisions and milestone status, and
 [`docs/hardening/findings.md`](docs/hardening/findings.md) for every known
 defect with a stable ID. Bug reports and pull requests are welcome:
 
-*   [Create a Bug Report or Issue](https://github.com/codewithsam110g/dartify/issues/new)
-*   [Start a Discussion](https://github.com/codewithsam110g/dartify/discussions)
+*   [Create a Bug Report or Issue](https://github.com/codewithsam110g/dart_bindgen/issues/new)
+*   [Start a Discussion](https://github.com/codewithsam110g/dart_bindgen/discussions)
 
 ---
 

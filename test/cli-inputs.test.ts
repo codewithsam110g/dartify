@@ -211,7 +211,7 @@ describe("invocation shapes (HD-14)", () => {
     expect(error).toBeInstanceOf(CliUsageError);
     const { messages } = error as CliUsageError;
     expect(messages).toHaveLength(1);
-    expect(messages[0]).toMatch(new RegExp(`^${flag} is not supported: dartify `));
+    expect(messages[0]).toMatch(new RegExp(`^${flag} is not supported: dart_bindgen `));
     expect(messages[0]).not.toContain("\n");
   });
 

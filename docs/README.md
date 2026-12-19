@@ -1,6 +1,6 @@
-# dartify documentation
+# dart_bindgen documentation
 
-`docs/` is the **source of truth** for dartify's design. Code follows the docs. When they disagree, it is raised and
+`docs/` is the **source of truth** for dart_bindgen's design. Code follows the docs. When they disagree, it is raised and
 resolved, then the docs are updated first.
 
 Start here:

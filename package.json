@@ -11,7 +11,11 @@
   ],
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/codewithsam110g/dartify.git"
+    "url": "git+https://github.com/codewithsam110g/dart_bindgen.git"
+  },
+  "homepage": "https://github.com/codewithsam110g/dart_bindgen#readme",
+  "bugs": {
+    "url": "https://github.com/codewithsam110g/dart_bindgen/issues"
   },
   "scripts": {
     "dev": "tsx src/cli.ts",

@@ -4,7 +4,7 @@ Decisions: D-03, D-04, D-33. D3 version: 2.5.1.
 
 ## D3: docs-driven development
 
-dartify is built **docs-first**, much as TDD is tests-first. Decisions, briefs and registers are written before
+dart_bindgen is built **docs-first**, much as TDD is tests-first. Decisions, briefs and registers are written before
 the code, and the code is written to satisfy them. `docs/` is the **only shared, persistent state**. Conversations, agent
 transcripts and auto-memory are ephemeral. Anything decided in a conversation (a principle, a limit, a workaround, a
 trade-off) is written into `docs/` before the session ends. New directions are discussed with the user before anything
@@ -76,7 +76,7 @@ changelog, no git operations, no private data, never touch `/audit/` unless the 
 background-task limits) and the **report format** are written once, in the D3 package's `agents/implementer.md`. They are binding here. The
 planner holds an implementer to them and reads its report in that format.
 
-This section holds only what is specific to dartify. These take precedence over the agent file where they differ.
+This section holds only what is specific to dart_bindgen. These take precedence over the agent file where they differ.
 
 P1. **Verify by running the tool, not by reading alone.** Tag claims `[verified]` (reproduced by running) or
     `[inspection]` (established by reading), and say which.
@@ -101,7 +101,7 @@ P8. Coding style: strict TypeScript, two-space indentation, ESM imports, path al
 
 ## Data
 
-dartify handles no private data. `def_files/` (1,729 `.d.ts` files: h3, Leaflet, three.js, js_facade_gen fixtures,
+dart_bindgen handles no private data. `def_files/` (1,729 `.d.ts` files: h3, Leaflet, three.js, js_facade_gen fixtures,
 synthetic probes) is third-party or hand-written fixture data, tracked in git and not shipped to npm (`package.json`
 `files` is `dist` only). Generated output goes to the git-ignored `output/`. Never commit secrets, npm tokens or
 machine-local paths; outside-audit run artifacts stay in the git-ignored `/audit/`.

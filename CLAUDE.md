@@ -1,6 +1,6 @@
-# CLAUDE.md: dartify
+# CLAUDE.md: dart_bindgen
 
-`dartify` (npm: `dart_bindgen`) — a TypeScript `.d.ts` → Dart JS-interop binding generator built on `ts-morph`.
+`dart_bindgen` — a TypeScript `.d.ts` → Dart JS-interop binding generator built on `ts-morph`.
 Solo-developer project. `1.0.0` ships a drop-in replacement for the archived `dart-lang/js_facade_gen`, targeting
 `package:js`; `1.1.x` adds `--target js_interop` (`dart:js_interop` + `package:web`). Written by an h3 maintainer to
 replace the archived tool h3 itself depends on.
@@ -85,6 +85,10 @@ zero warnings; the only output is `dart:html`/`dart:svg` deprecation info.
 
 ## Non-obvious things that will bite you
 
+- **The public name is `dart_bindgen` (D-38), but generated Dart still says `dartify`** (`dartify_support.dart`,
+  `library dartify_…`, `dartify:generated`), and so do the `DARTIFY_*` test variables, code comments, historical docs
+  and the local checkout folder. Generated identifiers must not be renamed: that changes `package:js` output (D-05)
+  and breaks users' imports.
 - **`src/ir/visit.ts` is the live IR walker**; the obsolete transformer walker and `passes/**`/`transformers/**` are
   gone. `src/engine/semantic/shape.ts` provides metadata-free structural identity and same-file canonicalization.
 - **Semantic names do not overwrite source names** (D-11): `name` stays; `dartName`/`jsName`/`resolvedDartName` carry
@@ -101,7 +105,7 @@ zero warnings; the only output is `dart:html`/`dart:svg` deprecation info.
   that report artificially green; provide the packages or keep the explicit failures. Leaflet: 1,050/1,050.
 - **The type checker is available and cheap — use it before declaring something unrepresentable.** `T-14`: `typeof x`
   was written off from syntax and turned out 87% resolvable (`export const NearestFilter: 1003`); all 449 three.js
-  `typeof` nodes cost ~60 ms. The question is never "can Dart represent this" but "can dartify *find out* what it means".
+  `typeof` nodes cost ~60 ms. The question is never "can Dart represent this" but "can dart_bindgen *find out* what it means".
 - **A finding's wording is not its defect class.** `T-05` was fixed exactly as worded while `ParenthesizedType` and
   `readonly` had the same bug (`T-17`). Before closing a finding, enumerate every site of the class (process.md
   guardrail P6).

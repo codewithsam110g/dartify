@@ -141,7 +141,7 @@ mkdir real && cd real && npm init -y
 npm install --ignore-scripts h3-js @types/leaflet @types/three chart.js @types/d3 maplibre-gl pixi.js \
   @types/google.maps monaco-editor konva phaser pdfjs-dist @types/lodash rxjs dayjs socket.io-client \
   hls.js marked highlight.js @types/jquery ol @types/howler @types/matter-js @codemirror/view tone cesium
-cd ../dartify
+cd ../dart_bindgen
 pnpm real-packages --modules ../real/node_modules --out ../real-output
 ```
 

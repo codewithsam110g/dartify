@@ -1,6 +1,6 @@
 # Repository Guidelines
 
-`dartify` (published as `dart_bindgen`) converts TypeScript `.d.ts` files into Dart JS-interop bindings
+`dart_bindgen` converts TypeScript `.d.ts` files into Dart JS-interop bindings
 (`package:js` by default, or `dart:js_interop` + `package:web` with `--target js_interop`). Its live
 pipeline is `src/cli.ts` → `src/transpiler.ts` → symbol generation, semantic linking and emission in
 `src/engine/phase/`; the `package:js` backend (`src/engine/emitter/packagejs/`) and the `js_interop` backend

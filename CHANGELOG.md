@@ -2,6 +2,20 @@
 
 All notable changes to this project will be documented in this file.
 
+## [Unreleased]
+
+### Changed
+
+- The project's public name is `dart_bindgen` everywhere (D-38): the GitHub
+  repository is now `codewithsam110g/dart_bindgen` (old `dartify` URLs
+  redirect), and the docs and the CLI's messages say `dart_bindgen`. The npm
+  package and the command were already `dart_bindgen`. Generated Dart is
+  unchanged: support and library identifiers such as `dartify_support.dart`
+  keep their names, so existing imports and `package:js` output stay
+  byte-identical (D-05).
+- Branches (D-37): `dev` is the working branch; `main` holds only released
+  code and moves only through a release pull request.
+
 ## [1.1.1] — 2026-12-13
 
 ### Documentation

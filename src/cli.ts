@@ -102,7 +102,7 @@ const argv = yargs(hideBin(process.argv))
   })
   .option("skip-formatting", {
     type: "boolean",
-    describe: "Accepted and ignored: dartify never runs a formatter",
+    describe: "Accepted and ignored: dart_bindgen never runs a formatter",
     group: COMPATIBILITY,
   })
   .option("generate-html", {

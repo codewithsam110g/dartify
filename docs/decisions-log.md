@@ -313,7 +313,7 @@ D-05–D-15 is in [history/plan-s0-s6.md](history/plan-s0-s6.md).
 - **Ref:** [issues.md](issues.md) (`I-02`, `RS-26`)
 
 ### D-40: The public API (`1.2.0`)
-- **Status:** Refined by D-43
+- **Status:** Refined by D-43 and D-45
 - **Scope:** global
 - **Date:** 2026-12-19
 - **Decision:** From `1.2.0` the package has a **typed public API** with two entry points. **`dart_bindgen`** runs anywhere JavaScript runs: everything reachable from it imports no Node built-in, reads no `process`, never prints and never depends on a current directory. **`dart_bindgen/node`** adds the disk file system, input globbing and output writing. The API generates in one shot over a file system the caller supplies (in memory or on disk) and returns the generated files, every diagnostic (syntax, symbol generation, link and backend) and the structured reports as data, with an optional callback for the human-readable log lines. TypeScript's standard library is built in and exported; other packages' typings can be linked in, are read for types and are never emitted. **The CLI uses only these two entry points**, like an outside user; its watch mode (`-w`) is the one exception until a public build-session API ships in `1.3.0`. The IR, ts-morph and TypeScript objects never appear in a public type, and the package's `exports` block deep imports. Generated output does not depend on the file system or environment that produced it. Everything exported from the two entry points follows semver from `1.2.0`.
@@ -356,3 +356,12 @@ D-05–D-15 is in [history/plan-s0-s6.md](history/plan-s0-s6.md).
 - **Why:** people switch generators to get working bindings, not the same errors. 17 of the 26 packages fail in `package:js` output today because of Dart class rules (an override must accept its parent's parameter types, a field cannot share a name with a method, a class cannot inherit from itself) that the frozen output never handled; `dart:js_interop` output got the equivalent fixes in D-35. Turned down: a strict flag reproducing `1.x` output (a second, frozen emitter to maintain inside `2.x` for output `1.x` already provides); doing the fixes in a `2.x` minor (they are likely to change output that compiles today, as D-35 did).
 - **Supersedes:** D-31 (refines it: parity stays a floor, and working output in both formats becomes the goal; ends for `2.0.0` the byte-identity promise stated with D-36).
 - **Ref:** D-27, D-35, D-36, D-43, [v2-real-packages.md](v2-real-packages.md)
+
+### D-45: Linked packages are emitted when they are used
+- **Status:** Accepted
+- **Scope:** area: api
+- **Date:** 2026-12-20
+- **Decision:** Typings linked into the library API (an in-memory `node_modules`) behave exactly like `node_modules` on disk for the CLI: they are not inputs, but when the inputs use their types, bindings for those files are generated and returned (Leaflet with `@types/geojson` linked also yields `geojson/index.dart`). A package that is absent still gives the unresolved-reference diagnostics. D-40's clause "are read for types and are never emitted" is withdrawn.
+- **Why:** the `1.1.1` CLI has always written bindings for the dependency typings the inputs reference, so that the inputs' bindings can import them; the Dart gate relies on those imports, and "never emitted" would have changed generated output and left the inputs' bindings with dangling imports. The planner's API-1 brief repeated D-40's clause; the implementer found the contradiction and kept the shipped behaviour (API-1 planner rulings, 2026-12-20). Turned down: a types-only mode for linked packages, which nothing needs yet.
+- **Supersedes:** D-40 (refines it: corrects the clause on linked typings).
+- **Ref:** [milestones/API-1.md](milestones/API-1.md)

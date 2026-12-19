@@ -73,7 +73,7 @@ ID, when a brief cites an entry.
 | emitter | D-23, D-24, D-25, D-26 |
 | release | D-30, D-36 |
 | toolchain | D-32 |
-| site | D-39, D-41, D-46 |
+| site | D-39, D-46, D-47 |
 | api | D-45 |
 
 Hardening decisions by area are listed in [hardening/decisions.md](hardening/decisions.md).

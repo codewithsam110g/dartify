@@ -305,7 +305,7 @@ D-05–D-15 is in [history/plan-s0-s6.md](history/plan-s0-s6.md).
 - **Ref:** `package.json`, D-39
 
 ### D-39: The public site
-- **Status:** Refined by D-41
+- **Status:** Refined by D-41 and D-46
 - **Scope:** area: site
 - **Date:** 2026-12-19
 - **Decision:** The public site lives in **a separate public repository** and uses `dart_bindgen` only as a **published npm package**, never this repository's source. It is **fully static**: generation runs in the visitor's browser, and the example gallery is compiled with dart2js and dart2wasm in that repository's CI. It is hosted on **Cloudflare** at **`dart-bindgen.ssrk.dev`**. It depends on a public in-memory API from this package (planned for `1.2.0`).
@@ -365,3 +365,12 @@ D-05–D-15 is in [history/plan-s0-s6.md](history/plan-s0-s6.md).
 - **Why:** the `1.1.1` CLI has always written bindings for the dependency typings the inputs reference, so that the inputs' bindings can import them; the Dart gate relies on those imports, and "never emitted" would have changed generated output and left the inputs' bindings with dangling imports. The planner's API-1 brief repeated D-40's clause; the implementer found the contradiction and kept the shipped behaviour (API-1 planner rulings, 2026-12-20). Turned down: a types-only mode for linked packages, which nothing needs yet.
 - **Supersedes:** D-40 (refines it: corrects the clause on linked typings).
 - **Ref:** [milestones/API-1.md](milestones/API-1.md)
+
+### D-46: The site develops against a local build; it deploys only published versions
+- **Status:** Accepted
+- **Scope:** area: site
+- **Date:** 2026-12-20
+- **Decision:** While a dart_bindgen release is unpublished, the site repository may develop and test against a local build of the generator's `dev` branch (a packed tarball installed as its dependency), served and previewed locally. A public deployment of the site uses only a dart_bindgen version published on npm. The site's pages are named Examples (text examples), Live demos (running web apps built from generated bindings) and Generator (generation in the browser, formerly Playground).
+- **Why:** the Generator and the live demos need the `2.0.0` library API, and testing them locally against `dev` unblocks that work without publishing a prerelease; deploying only published versions keeps the public site showing what users can install (D-39). Turned down: publishing `2.0.0-beta.1` on npm `next` only to unblock the site.
+- **Supersedes:** D-39 (refines it: adds the local-development rule and the page names).
+- **Ref:** D-39, D-40

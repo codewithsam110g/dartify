@@ -28,6 +28,20 @@ const node = (script: string, args: string[], cwd = resolve(".")): Run => {
   return { status: result.status, stdout: result.stdout, stderr: result.stderr };
 };
 
+/**
+ * The one deliberate change to generated Dart since 1.1.1 (D-42): the support
+ * library and the fallback library names say dart_bindgen instead of dartify.
+ * Applied to 1.1.1's output before comparing, so any other difference fails.
+ */
+function d42(text: string): string {
+  return text.split("dartify_support").join("dart_bindgen_support").split("library dartify_").join("library dart_bindgen_");
+}
+
+/** 1.1.1's files with the D-42 names mapped, file names included. */
+function mapped(files: Record<string, string>): Record<string, string> {
+  return Object.fromEntries(Object.entries(files).map(([path, content]) => [d42(path), d42(content)]));
+}
+
 /** Every file under `directory`, by path relative to it. */
 function tree(directory: string): Record<string, string> {
   const files: Record<string, string> = {};
@@ -76,9 +90,10 @@ describe.skipIf(!ENABLED)("generated files equal 1.1.1's", () => {
     });
     expect(old.status, old.stderr).toBe(0);
     expect(result.ok).toBe(true);
-    const expected = tree(out);
+    const expected = mapped(tree(out));
     expect(Object.keys(expected).length).toBeGreaterThan(0);
     expect(filesOf(result)).toEqual(expected);
+    for (const file of result.files) expect(file.content.includes("dartify"), file.path).toBe(false);
   }
 
   describe("the conformance inputs", () => {
@@ -102,7 +117,7 @@ describe.skipIf(!ENABLED)("generated files equal 1.1.1's", () => {
           !result.ok || result.files.length > 1
             ? { status: 1, stdout: "" }
             : { status: 0, stdout: result.files[0]?.content ?? "" };
-        if (old.status !== outcome.status || old.stdout !== outcome.stdout) differing.push(item.id);
+        if (old.status !== outcome.status || d42(old.stdout) !== outcome.stdout) differing.push(item.id);
       }
       expect(cases.length).toBeGreaterThanOrEqual(90);
       expect(differing).toEqual([]);
@@ -196,6 +211,6 @@ describe.skipIf(!ENABLED)("the CLI prints and writes what 1.1.1 does", () => {
       stdout: normalize(old.stdout, outOld),
       stderr: normalize(old.stderr, outOld),
     });
-    if (writes) expect(tree(outNew)).toEqual(tree(outOld));
+    if (writes) expect(tree(outNew)).toEqual(mapped(tree(outOld)));
   }, 300_000);
 });

@@ -50,7 +50,7 @@ describe("a successful run", () => {
       },
       ["/p/a.d.ts", "/p/b.d.ts"],
     );
-    expect(result.files.map((file) => file.path)).toEqual(["a.dart", "b.dart", "dartify_support.dart"]);
+    expect(result.files.map((file) => file.path)).toEqual(["a.dart", "b.dart", "dart_bindgen_support.dart"]);
     const support = result.files[2];
     expect(support.source).toBeUndefined();
     expect(support.symbolCount).toBe(0);

@@ -1,6 +1,6 @@
 # API-2 brief: generated Dart says `dart_bindgen` (D-42)
 
-**Status:** Approved
+**Status:** Done (2026-12-20, merged into `dev` after API-1)
 **Implementer:** a fresh agent on Qwen4 35B-A3B (local, through OpenCode), as a trial of that model on a small,
 exactly checkable brief.
 **Branch:** a worktree the planner creates from `dev` after this brief's commit. Built in parallel with API-1; it
@@ -65,5 +65,11 @@ None new. `dart_bindgen@1.1.1` is installed only into a temp directory for API2-
   that tier must apply the D-42 mapping exactly as this report's script does, or it fails. Handled at the API-2 merge.
 - Proposal 2 (keep the parity comparison as a repeatable release check) is covered by API-1's parity tier.
 - Proposal 3 (gate counts 908 to 910) is done at milestone close.
+
+**2026-12-20, merge.** Merged after API-1 as D-42 requires. At the merge the planner (a) made API-1's parity tier
+apply the D-42 mapping to `1.1.1`'s output (file names and content) and assert that no generated file contains
+`dartify`, so the rename stays the only accepted difference; (b) updated one API-1 test written before the rename
+(`test/api/generate.test.ts`); (c) corrected the `CHANGELOG.md` entry from the D-38 round that said generated Dart
+was unchanged; (d) applied the planner's nit to `CLAUDE.md` ("must not change again without a decision").
 
 ## History

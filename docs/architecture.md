@@ -93,6 +93,7 @@ libraries whose fingerprints changed; the contract is differential (D-16).
 ## Invariants
 
 - Incremental output equals a cold build byte for byte (D-16) — `test/watch-differential.test.ts`, `pnpm test:incremental`.
+- `package:js` output stays byte-identical to `1.0.0` once the D-42 names are mapped (D-05, D-42).
 - Every unrepresentable type is a named, documented typedef; no use site emits bare `dynamic` (D-10) — `test/type/`,
   S5 fixture golden.
 - Generated output for h3, Leaflet, all 420 three.js libraries, the S5 fixture, synthetic/legacy fixtures and all 90

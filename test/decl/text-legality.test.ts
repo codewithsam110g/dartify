@@ -199,7 +199,7 @@ describe("HG5-1 on the whole hostile fixture", () => {
     const { dart: output } = await hostileOutput();
     for (const [file, text] of output) {
       // The shared support library is one fixed text, with bodies; nothing in it comes from the input.
-      if (file === "dartify_support.dart") continue;
+      if (file === "dart_bindgen_support.dart") continue;
       const code = codeOnly(text);
       // Every statement of the code that remains starts a known Dart construct: nothing the input wrote
       // can add a statement of its own.
@@ -238,7 +238,7 @@ describe("HG5-2: file names in directives (CA-11, DAR-014)", () => {
     ["main.dart", "😀.dart", "%F0%9F%98%80.dart"],
     ["main.dart", "sub dir/x#.dart", "sub%20dir/x%23.dart"],
     ["a/main.dart", "b/c d.dart", "../b/c%20d.dart"],
-    ["main.dart", "dartify_support.dart", "dartify_support.dart"],
+    ["main.dart", "dart_bindgen_support.dart", "dart_bindgen_support.dart"],
     ["main.dart", "dart:core.dart", "dart%3Acore.dart"],
     ["main.dart", "package:x.dart", "package%3Ax.dart"],
   ])("%s → %s is %s", (from, to, uri) => {

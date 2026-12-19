@@ -61,7 +61,7 @@ export interface LibraryInput {
  * Key under which `renderLibraries` returns the shared support library, when
  * one was needed. It has no TypeScript source file.
  */
-export const SUPPORT_LIBRARY = "\u0000dartify-support";
+export const SUPPORT_LIBRARY = "\u0000dart_bindgen-support";
 
 export interface BackendDiagnostic {
   code: string;

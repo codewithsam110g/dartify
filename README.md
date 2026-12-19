@@ -366,7 +366,7 @@ extension JSDateToDateTime on JSDate {
   The value side (`DateConstructor`, `typeof Date`) is not part of this binding.
 - **One class per program.** Every use of `Date` (plain, `Date | null`, in a
   list, a generic argument or an alias) is the same `JSDate`. In a run that
-  writes several libraries it lives once in `dartify_support.dart` and every
+  writes several libraries it lives once in `dart_bindgen_support.dart` and every
   library that uses it imports and re-exports it with its conversion; a single
   library states it inline. Your own `JSDate` is never captured: the generated
   class takes another name.

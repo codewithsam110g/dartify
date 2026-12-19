@@ -79,6 +79,36 @@ describe("dart:js_interop declarations", () => {
     expect(await jsInterop("export declare const enum K { X = 1 }\n")).not.toContain("import ");
   });
 
+  test("keyword file names produce legal dart_bindgen library directives (E-33, D-42)", async () => {
+    const result = await Transpiler.transpileFromString("export declare const a: number;\n", {
+      fileName: "/class.d.ts",
+      target: "js_interop",
+    });
+    expect(result.errors).toEqual([]);
+    expect(result.content).toContain("library dart_bindgen_class;");
+  });
+
+  test("libraries share one JSDate through the dart_bindgen support library (E-40, D-42)", async () => {
+    await withTestProgram(
+      {
+        "when.d.ts": "export declare function when(d: Date): string;",
+        "later.d.ts": "export declare function later(d: Date): void;",
+      },
+      { target: "js_interop" },
+      ({ dart }) => {
+        const support = dart.get("dart_bindgen_support.dart");
+        expect(support).toBeDefined();
+        expect(support).toContain("library dart_bindgen_support;");
+        for (const name of ["when.d.ts", "later.d.ts"]) {
+          const content = dart.get(name)!;
+          expect(content).toContain("import 'dart_bindgen_support.dart' show JSDate;");
+          expect(content).toContain("export 'dart_bindgen_support.dart' show JSDate;");
+          expect(content).not.toContain("extension type JSDate");
+        }
+      },
+    );
+  });
+
   test("a class is an extension type on JSObject with constructors, accessors and statics", async () => {
     const dart = await jsInterop(
       "export declare class Point { constructor(x: number, y?: number); x: number; readonly label: string; static origin(): Point; distance(other: Point): number; }\n",

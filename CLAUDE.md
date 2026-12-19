@@ -23,7 +23,8 @@ only a mention in chat.
 ## Non-negotiables
 
 - Default output targets `package:js` until `2.0.0`, which makes `--target js_interop` the default (D-43); `--target js_interop` selects the `dart:js_interop` + `package:web` backend
-  over the same `LinkedProgram` (D-06, D-34, D-35). `package:js` output stays byte-identical to `1.0.0` until `2.0.0`, which deliberately changes it to make it work (D-44).
+  over the same `LinkedProgram` (D-06, D-34, D-35). `package:js` output stays byte-identical to `1.0.0` once the D-42
+  names are mapped, until `2.0.0` deliberately changes it to make it work (D-44).
 - Release order (D-07, D-36): `1.0.0` ships `package:js` first; `--target js_interop` ships next as `1.1.0`.
 - Input is declaration files only — no function-body, statement or expression lowering (D-08).
 - Never degrade silently; degrade to a *named*, documented typedef, never bare `dynamic` (D-09, D-10).
@@ -88,10 +89,10 @@ zero warnings; the only output is `dart:html`/`dart:svg` deprecation info.
 
 ## Non-obvious things that will bite you
 
-- **The public name is `dart_bindgen` (D-38), but generated Dart still says `dartify`** (`dartify_support.dart`,
-  `library dartify_…`, `dartify:generated`), and so do the `DARTIFY_*` test variables, code comments, historical docs
-  and the local checkout folder. Generated identifiers must not be renamed: that changes `package:js` output (D-05)
-  and breaks users' imports.
+- **The public name is `dart_bindgen` (D-38), and from `2.0.0` generated Dart says it too (D-42)**: the support
+  library is `dart_bindgen_support.dart`, a file whose name is not a Dart identifier gets `library dart_bindgen_<name>`,
+  and the internal keys are `dart_bindgen-support` / `dart_bindgen:generated`. The `DARTIFY_*` test variables, code
+  comments, historical docs and the local checkout folder keep the old name. Generated identifiers must not change again without a decision: that changes `package:js` output (D-05) and breaks users' imports.
 - **`src/ir/visit.ts` is the live IR walker**; the obsolete transformer walker and `passes/**`/`transformers/**` are
   gone. `src/engine/semantic/shape.ts` provides metadata-free structural identity and same-file canonicalization.
 - **Semantic names do not overwrite source names** (D-11): `name` stays; `dartName`/`jsName`/`resolvedDartName` carry

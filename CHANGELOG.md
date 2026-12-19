@@ -28,15 +28,20 @@ All notable changes to this project will be documented in this file.
 - The package's `main` is the library, no longer the command line; the
   `dart_bindgen` command is unchanged. The command line's one-shot mode now
   runs on the public library API; its output and the generated files are
-  byte-identical to `1.1.1` (checked by `pnpm test:parity`).
+  byte-identical to `1.1.1` apart from the generated-name change below
+  (checked by `pnpm test:parity`).
+- Generated Dart says `dart_bindgen` instead of `dartify` (D-42): the shared
+  support library is `dart_bindgen_support.dart` (was `dartify_support.dart`),
+  with its `library` line and import prefix, and a file whose name is not a
+  Dart identifier gets `library dart_bindgen_<name>` (was `dartify_<name>`).
+  Nothing else in the output changes. Regenerate into a clean folder, or delete
+  the old `dartify_support.dart` after regenerating.
 
 - The project's public name is `dart_bindgen` everywhere (D-38): the GitHub
   repository is now `codewithsam110g/dart_bindgen` (old `dartify` URLs
   redirect), and the docs and the CLI's messages say `dart_bindgen`. The npm
-  package and the command were already `dart_bindgen`. Generated Dart is
-  unchanged: support and library identifiers such as `dartify_support.dart`
-  keep their names, so existing imports and `package:js` output stay
-  byte-identical (D-05).
+  package and the command were already `dart_bindgen`; generated Dart follows
+  with the D-42 change above.
 - Branches (D-37): `dev` is the working branch; `main` holds only released
   code and moves only through a release pull request.
 

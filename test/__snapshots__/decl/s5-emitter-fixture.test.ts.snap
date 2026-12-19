@@ -71,9 +71,9 @@ exports[`pre-S5 emitter acceptance fixture > renders the complete multi-file Dar
 library ambient;
 
 import 'package:js/js.dart';
-import 'dartify_support.dart' show Promise;
+import 'dart_bindgen_support.dart' show Promise;
 
-export 'dartify_support.dart' show Promise, PromiseToFuture;
+export 'dart_bindgen_support.dart' show Promise, PromiseToFuture;
 @JS()
 @anonymous
 abstract class Remote {
@@ -438,7 +438,7 @@ typedef RecordStringUnknown = dynamic;
 // Do not edit directly
 
 @JS()
-library dartify_support;
+library dart_bindgen_support;
 
 import 'package:js/js.dart';
 import 'package:js/js_util.dart' show promiseToFuture;
@@ -480,8 +480,8 @@ extension JSDateToDateTime on JSDate {
   }
 }
 ",
-      "output": "dartify_support.dart",
-      "source": "dartify_support.dart",
+      "output": "dart_bindgen_support.dart",
+      "source": "dart_bindgen_support.dart",
       "symbols": 0,
     },
   ],
